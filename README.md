@@ -56,7 +56,7 @@ GET           /api/stats
 
 ```bash
 bun install            # veya: npm install
-cp .env.example .env   # yoksa: DATABASE_URL="file:./dev.db" yaz
+cp .env.example .env   # DATABASE_URL="file:../db/custom.db"
 bunx prisma generate
 bunx prisma db push
 bun run dev            # http://localhost:3000
