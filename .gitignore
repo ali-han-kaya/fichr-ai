@@ -54,7 +54,7 @@ server.log
 # Skills directory
 /skills/
 # Yerel veri ve yuklemeler (yayin oncesi eklendi)
-db/*.db
+*.db
 upload/*.zip
 
 # calisma zamani pid dosyalari
