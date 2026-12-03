@@ -62,7 +62,52 @@ bunx prisma db push
 bun run dev            # http://localhost:3000
 ```
 
-`.env` **depoda izlenmiyor** (`.gitignore` korumalı). Yalnız `DATABASE_URL` beklenir.
+`.env` **depoda izlenmiyor** (`.gitignore` korumalı). Veritabanı için yalnız
+`DATABASE_URL` beklenir.
+
+Yakalama, listeleme, dışa aktarma ve istatistik bu adımlarla çalışır. **Analiz,
+araştırma ve plan akışları ek olarak bir AI kimliği ister** — bkz.
+[AI kimliği](#ai-kimliği-z-ai-web-dev-sdk).
+
+## AI kimliği (`z-ai-web-dev-sdk`)
+
+Analiz, araştırma ve plan adımları `z-ai-web-dev-sdk` (`package.json`, `^0.0.18`)
+üzerinden çalışır. Kimlik tanımlı değilse bu üç akış **502** döner; uygulamanın
+geri kalanı (yakalama, listeleme, dışa aktarma, istatistik) çalışmaya devam eder.
+
+| Akış | Rota | SDK çağrısı | Kimlik yoksa |
+|---|---|---|---|
+| Analiz | `src/app/api/ideas/[id]/analyze/route.ts` | `chat.completions.create` (`src/lib/llm.ts`) | 3 deneme sonrası `502` `{"error":"Analiz sağlanamadı, lütfen tekrar dene"}` |
+| Araştırma | `src/app/api/ideas/[id]/research/route.ts` | `functions.invoke('web_search')` | `502` `{"error":"Araştırma sağlanamadı, lütfen tekrar dene"}` |
+| Plan | `src/app/api/ideas/[id]/plan/route.ts` | `chat.completions.create` (`src/lib/llm.ts`) | `502` `{"error":"Plan sağlanamadı, lütfen tekrar dene"}` |
+
+Üç rota da IP başına dakikada **8** istekle sınırlıdır
+(`src/lib/rate-limit.ts`; `key`: `analyze` / `research` / `plan`).
+
+### `.z-ai-config`
+
+SDK kimliği bir JSON dosyasından okunur. Arama sırası
+(`z-ai-web-dev-sdk@0.0.18`, `dist/index.js`):
+
+1. `./.z-ai-config` (proje kökü)
+2. `~/.z-ai-config`
+3. `/etc/.z-ai-config`
+
+```json
+{
+  "baseUrl": "https://<servis-adresi>/v1",
+  "apiKey": "<anahtar>",
+  "chatId": "<isteğe bağlı>",
+  "userId": "<isteğe bağlı>"
+}
+```
+
+- `baseUrl` **`/v1` ile bitmeli**; SDK istekleri `Authorization: Bearer <apiKey>`
+  başlığıyla atar.
+- Dosya yoksa ya da `baseUrl`/`apiKey` boşsa SDK şu hatayı fırlatır:
+  `Configuration file not found or invalid. Please create .z-ai-config in your project, home directory, or /etc.`
+- `.z-ai-config` **depoda izlenmiyor** (`.gitignore`). Anahtarı commit'lemeyin;
+  kişisel makinede `~/.z-ai-config` kullanmak proje kökünü temiz tutar.
 
 ## Betikler
 
@@ -82,9 +127,23 @@ src/components/fichr   arayüz bileşenleri (17 dosya)
 src/hooks        veri kancaları
 src/lib          yardımcılar
 prisma           şema
-examples         örnekler (websocket)
+examples         çalıştırılabilir örnekler (websocket) — tip denetimi dışında
 tests            kabuk testleri (3 betik)
 ```
+
+## Doğrulama
+
+```bash
+npx tsc --noEmit   # 0 hata
+bun run build      # next build + standalone kopyası
+```
+
+## Örnekler
+
+`examples/websocket/` uygulamaya dahil değildir, Next.js rotalarından import
+edilmez. Çalıştırmak için `socket.io` ve `socket.io-client` gerekir (bağımlılık
+listesinde yok). Bu yüzden klasör `tsconfig.json` → `exclude` ile tip denetimi
+kapsamı dışında tutulur.
 
 ## Lisans
 
