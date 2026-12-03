@@ -127,7 +127,6 @@ src/components/fichr   arayüz bileşenleri (17 dosya)
 src/hooks        veri kancaları
 src/lib          yardımcılar
 prisma           şema
-examples         çalıştırılabilir örnekler (websocket) — tip denetimi dışında
 tests            kabuk testleri (3 betik)
 ```
 
@@ -138,18 +137,6 @@ npx tsc --noEmit   # 0 hata
 bun run build      # next build + standalone kopyası
 ```
 
-## Örnekler
-
-`examples/websocket/` uygulamaya dahil değildir, Next.js rotalarından import
-edilmez. Çalıştırmak için `socket.io` ve `socket.io-client` gerekir (bağımlılık
-listesinde yok). Bu yüzden klasör `tsconfig.json` → `exclude` ile tip denetimi
-kapsamı dışında tutulur.
-
 ## Lisans
 
 MIT — bkz. `LICENSE`.
-
-## Durum
-
-Çalışma günlüğü `worklog.md` dosyasında. Depoda izlenmeyen değişiklikler
-bulunabilir; yayın öncesi `git status` ile bakılmalı.

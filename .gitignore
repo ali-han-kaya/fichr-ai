@@ -55,3 +55,6 @@ server.log
 # Yerel veri ve yuklemeler (yayin oncesi eklendi)
 db/*.db
 upload/*.zip
+
+# calisma zamani pid dosyalari
+.zscripts/*.pid
