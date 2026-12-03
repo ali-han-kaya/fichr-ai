@@ -52,15 +52,30 @@ GET           /api/ideas/[id]/export
 GET           /api/stats
 ```
 
+## Gereksinimler
+
+- **Node.js >= 20.9** — Next.js 16 için alt sınır.
+- **bun 1.x veya npm 10+** — depoda `bun.lock` var; bun ile
+  `bun install --frozen-lockfile`, npm ile `npm install` kullanılır. npm,
+  `bun.lock`'u kullanmaz; sürümler `package.json` aralıklarından çözülür.
+  `start` betiği bun çağırır; npm-only için [Sorun giderme](#sorun-giderme).
+- **SQLite** — ek veritabanı servisi gerekmez; veri `db/custom.db` dosyasında
+  tutulur.
+- **İsteğe bağlı:** analiz, araştırma ve plan için `.z-ai-config` (bkz.
+  [AI kimliği](#ai-kimliği-z-ai-web-dev-sdk)).
+
 ## Kurulum
 
 ```bash
-bun install            # veya: npm install
+bun install
 cp .env.example .env   # DATABASE_URL="file:../db/custom.db"
 bun x prisma generate
 bun x prisma db push
 bun run dev            # http://localhost:3000
 ```
+
+npm ile aynı adımlar: `npm install` · `npx prisma generate` ·
+`npx prisma db push` · `npm run dev`.
 
 `.env` **depoda izlenmiyor** (`.gitignore` korumalı). Veritabanı için yalnız
 `DATABASE_URL` beklenir.
@@ -68,6 +83,58 @@ bun run dev            # http://localhost:3000
 Yakalama, listeleme, dışa aktarma ve istatistik bu adımlarla çalışır. **Analiz,
 araştırma ve plan akışları ek olarak bir AI kimliği ister** — bkz.
 [AI kimliği](#ai-kimliği-z-ai-web-dev-sdk).
+
+## Kullanım
+
+Uçtan uca akış (varsayılan adres <http://localhost:3000>):
+
+1. `bun run dev` (npm: `npm run dev`) ile sunucuyu başlatın.
+2. **Yeni Fikir Yakala** formunu doldurun: başlık (en az 3 karakter), açıklama
+   (en az 10 karakter), kategori ve etiketler. Kaydedilen fikir `SPARK`
+   aşamasında listeye düşer.
+3. Listeden fikri seçin. **AI Analiz → Analizi Başlat** puanları ve önerileri
+   üretir; **Araştırma → Canlı Araştırma Başlat** kaynakları toplar;
+   **Aksiyon Planı** 30/60/90 günlük planı oluşturur. Bu üç adım AI kimliği
+   ister; kimlik yoksa uygulamanın geri kalanı çalışır.
+4. **Föy İndir (.md)** ile markdown dosyasını indirin; **PDF olarak Kaydet**
+   yazdırma penceresini açar.
+5. **Toplam Fikir**, **Aksiyona Hazır** ve **Ortalama Skor** kartları güncel
+   durumu gösterir.
+
+Fikri API'den oluşturmak için tek curl örneği:
+
+```bash
+curl -sS -X POST http://localhost:3000/api/ideas \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "title": "Kahve aboneliği",
+    "description": "Yerel kavuruculardan aylık kahve aboneliği fikri.",
+    "category": "Ürün",
+    "tags": "abonelik, kahve"
+  }'
+```
+
+Yanıt `201` ve (kısaltılmış)
+`{"idea":{"id":"...","title":"...","stage":"SPARK","analysis":null,"plan":null,"research":[]}}`
+olur. `title` 3–120, `description` 10–4000 karakter; `category` (en fazla 60)
+ve `tags` (en fazla 300) isteğe bağlıdır. Eksik ya da kısa alan `400` ve Türkçe
+hata mesajı döner.
+
+## Güvenlik
+
+> Bu uygulama **kimlik doğrulaması olmayan** bir demo'dur.
+
+- **Hesap, oturum ve rol yoktur.** API'de `Authorization` kontrolü yapılmaz.
+- **Fikirler herkese açıktır.** Aynı sunucuyu kullanan herkes tüm fikirleri
+  listeler; herkes fikir oluşturabilir, düzenleyebilir ve silebilir
+  (`DELETE /api/ideas/[id]`).
+- **Origin/CSRF kontrolü yoktur.** API uçları tarayıcı dışından doğrudan
+  çağrılabilir; yabancı bir sayfadan gelen istekler ayrıca doğrulanmaz.
+- **Kişisel veya gizli veri girmeyin.** Uygulamayı herkese açık bir demo olarak
+  kullanın.
+- **AI anahtarınızı paylaşmayın.** Anahtar tanımlıysa analiz/araştırma/plan
+  uçları sizin adınıza çalışır.
+- **Veritabanı** tek SQLite dosyasıdır (`db/custom.db`) ve repoda izlenmez.
 
 ## AI kimliği (`z-ai-web-dev-sdk`)
 
@@ -144,6 +211,33 @@ bun run build           # next build + standalone kopyası
 `next.config.ts` içinde `typescript.ignoreBuildErrors` **tanımlı değil**;
 `next build` tip kontrolünü de çalıştırır (log: `Running TypeScript ...`).
 Alan geri eklenirse build yalnız derler ve tip hataları görünmez.
+
+## Sorun giderme
+
+| Belirti | Neden | Çözüm |
+|---|---|---|
+| `bun: command not found` | bun kurulu değil | npm ile devam edin: `npm install`, `npx prisma generate`, `npx prisma db push`, `npm run dev`; `start` için aşağıdaki nota bakın. |
+| `@prisma/client did not initialize yet` veya `TS2305: ... 'PrismaClient'` | `prisma generate` çalışmamış | `bun x prisma generate` (npm: `npx prisma generate`) |
+| `P2021` / `no such table` | Şema veritabanına uygulanmamış | `bun x prisma db push` (npm: `npx prisma db push`) |
+| `P1012: Environment variable not found: DATABASE_URL` | `.env` yok | `cp .env.example .env` |
+| `Unable to open the database file` (`bun run start` sonrası API 500) | Standalone sunucu `.next/standalone`'a geçer; göreli `DATABASE_URL` çözülmez | `bun run dev`; üretim için aşağıdaki nota bakın. |
+| AI uçları `502` | `.z-ai-config` yok veya geçersiz | [AI kimliği](#ai-kimliği-z-ai-web-dev-sdk) bölümündeki dosyayı oluşturun; `baseUrl` `/v1` ile bitmeli |
+| `429` | Limiter: kova başına dakikada 8 istek | `Retry-After` saniyesi kadar bekleyin; kova `x-forwarded-for`'un ilk adresidir |
+| Port 3000 kullanımda | Başka bir süreç dinliyor | `npx next dev -p 3001` veya 3000'i boşaltın |
+
+**Standalone / npm notu**
+
+`start` betiği `bun .next/standalone/server.js` çağırır; npm-only ortamda
+`npm run start` `bun: command not found` verir. Aşağıdaki komut hem bunu hem de
+göreli `DATABASE_URL`'in 500 vermesini çözer:
+
+```bash
+NODE_ENV=production DATABASE_URL="file:/tam/yol/db/custom.db" node .next/standalone/server.js
+```
+
+`DATABASE_URL`'i satır içinde verdiğinizde rebuild gerekmez.
+`.next/standalone/.env` build sırasında kopyalanır; kök `.env`'i değiştirdikten
+sonra yeniden `bun run build` (veya `npm run build`) gerekir.
 
 ## Lisans
 
