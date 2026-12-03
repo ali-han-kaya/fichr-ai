@@ -10,7 +10,7 @@ taraması yapar, eylem planına çevirir ve dışa aktarır. Arayüz Türkçe.
 
 `SPARK` → `RESEARCHED` → `ANALYZED` → `READY`
 
-Aşama `Idea.stage` alanında **metin** olarak tutulur (`schema.prisma:2`).
+Aşama `Idea.stage` alanında **metin** olarak tutulur (`schema.prisma:19`).
 
 ## Ne yapar
 
@@ -20,7 +20,7 @@ Aşama `Idea.stage` alanında **metin** olarak tutulur (`schema.prisma:2`).
 | Analiz | Puan + yenilik / uygulanabilirlik / pazar / risk + güçlü-zayıf yön + öneri | `Analysis` |
 | Araştırma | Sorgu, özet ve kaynak listesi (başlık, URL, alıntı, alan adı, tarih) | `ResearchRun` + `Source` |
 | Plan | Fikri eylem planına çevirir | `Plan` |
-| Dışa aktarma | Dosya olarak çıkarır | `src/app/api/ideas/[id]/export/route.ts` |
+| Dışa aktarma | JSON `{ markdown, filename }` döndürür; arayüz `.md` dosyası indirir | `src/app/api/ideas/[id]/export/route.ts` |
 | İstatistik | Toplam sayılar | `src/app/api/stats/route.ts` |
 
 ## Teknoloji
@@ -81,9 +81,9 @@ geri kalanı (yakalama, listeleme, dışa aktarma, istatistik) çalışmaya deva
 | Araştırma | `src/app/api/ideas/[id]/research/route.ts` | `functions.invoke('web_search')` | `502` `{"error":"Araştırma sağlanamadı, lütfen tekrar dene"}` |
 | Plan | `src/app/api/ideas/[id]/plan/route.ts` | `chat.completions.create` (`src/lib/llm.ts`) | `502` `{"error":"Plan sağlanamadı, lütfen tekrar dene"}` |
 
-Üç rota da dakikada **8** istekle sınırlıdır (`src/lib/rate-limit.ts`;
-`key`: `analyze` / `research` / `plan`). Limiter kova anahtarını istemcinin
-`x-forwarded-for` başlığındaki **ilk** adresten kurar; başlık yoksa tüm
+Üç rota da **kova başına** dakikada **8** istekle sınırlıdır
+(`src/lib/rate-limit.ts`; `key`: `analyze` / `research` / `plan`). Kova anahtarı
+istemcinin `x-forwarded-for` başlığındaki **ilk** adrestir; başlık yoksa tüm
 istemciler tek `local` kovasını paylaşır. Sayaçlar süreç belleğindedir:
 yeniden başlatma ya da ikinci bir örnek kovaları sıfırdan başlatır.
 
@@ -136,9 +136,14 @@ tests            kabuk testleri (3 betik)
 ## Doğrulama
 
 ```bash
-npx tsc --noEmit   # 0 hata
-bun run build      # next build + standalone kopyası
+bun x prisma generate   # ön koşul: Prisma istemcisi (tsc + next build)
+npx tsc --noEmit        # 0 hata
+bun run build           # next build + standalone kopyası
 ```
+
+`next.config.ts` içinde `typescript.ignoreBuildErrors` **tanımlı değil**;
+`next build` tip kontrolünü de çalıştırır (log: `Running TypeScript ...`).
+Alan geri eklenirse build yalnız derler ve tip hataları görünmez.
 
 ## Lisans
 
