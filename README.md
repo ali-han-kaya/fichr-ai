@@ -81,8 +81,11 @@ geri kalanı (yakalama, listeleme, dışa aktarma, istatistik) çalışmaya deva
 | Araştırma | `src/app/api/ideas/[id]/research/route.ts` | `functions.invoke('web_search')` | `502` `{"error":"Araştırma sağlanamadı, lütfen tekrar dene"}` |
 | Plan | `src/app/api/ideas/[id]/plan/route.ts` | `chat.completions.create` (`src/lib/llm.ts`) | `502` `{"error":"Plan sağlanamadı, lütfen tekrar dene"}` |
 
-Üç rota da IP başına dakikada **8** istekle sınırlıdır
-(`src/lib/rate-limit.ts`; `key`: `analyze` / `research` / `plan`).
+Üç rota da dakikada **8** istekle sınırlıdır (`src/lib/rate-limit.ts`;
+`key`: `analyze` / `research` / `plan`). Limiter kova anahtarını istemcinin
+`x-forwarded-for` başlığındaki **ilk** adresten kurar; başlık yoksa tüm
+istemciler tek `local` kovasını paylaşır. Sayaçlar süreç belleğindedir:
+yeniden başlatma ya da ikinci bir örnek kovaları sıfırdan başlatır.
 
 ### `.z-ai-config`
 
