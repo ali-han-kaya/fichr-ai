@@ -1,0 +1,167 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* Fichr AI — violet primary (hue ~302), warm amber accent. No blue/indigo anywhere. */
+:root {
+  --radius: 0.625rem;
+  --background: oklch(0.99 0.006 310);
+  --foreground: oklch(0.16 0.02 300);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.16 0.02 300);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.16 0.02 300);
+  --primary: oklch(0.55 0.26 302);
+  --primary-foreground: oklch(0.98 0.01 302);
+  --secondary: oklch(0.96 0.012 310);
+  --secondary-foreground: oklch(0.28 0.04 300);
+  --muted: oklch(0.96 0.008 310);
+  --muted-foreground: oklch(0.52 0.02 300);
+  --accent: oklch(0.96 0.05 80);
+  --accent-foreground: oklch(0.38 0.09 70);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.915 0.014 310);
+  --input: oklch(0.915 0.014 310);
+  --ring: oklch(0.55 0.26 302);
+  --chart-1: oklch(0.55 0.26 302);
+  --chart-2: oklch(0.72 0.14 190);
+  --chart-3: oklch(0.78 0.16 85);
+  --chart-4: oklch(0.66 0.16 155);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.985 0.006 310);
+  --sidebar-foreground: oklch(0.16 0.02 300);
+  --sidebar-primary: oklch(0.55 0.26 302);
+  --sidebar-primary-foreground: oklch(0.98 0.01 302);
+  --sidebar-accent: oklch(0.96 0.05 80);
+  --sidebar-accent-foreground: oklch(0.38 0.09 70);
+  --sidebar-border: oklch(0.915 0.014 310);
+  --sidebar-ring: oklch(0.55 0.26 302);
+}
+
+.dark {
+  --background: oklch(0.15 0.014 300);
+  --foreground: oklch(0.97 0.008 310);
+  --card: oklch(0.2 0.016 300);
+  --card-foreground: oklch(0.97 0.008 310);
+  --popover: oklch(0.2 0.016 300);
+  --popover-foreground: oklch(0.97 0.008 310);
+  --primary: oklch(0.72 0.19 302);
+  --primary-foreground: oklch(0.98 0.01 302);
+  --secondary: oklch(0.27 0.02 300);
+  --secondary-foreground: oklch(0.97 0.008 310);
+  --muted: oklch(0.27 0.016 300);
+  --muted-foreground: oklch(0.71 0.02 300);
+  --accent: oklch(0.32 0.05 70);
+  --accent-foreground: oklch(0.93 0.07 80);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.72 0.19 302);
+  --chart-1: oklch(0.72 0.19 302);
+  --chart-2: oklch(0.72 0.14 190);
+  --chart-3: oklch(0.78 0.16 85);
+  --chart-4: oklch(0.66 0.16 155);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.2 0.016 300);
+  --sidebar-foreground: oklch(0.97 0.008 310);
+  --sidebar-primary: oklch(0.72 0.19 302);
+  --sidebar-primary-foreground: oklch(0.98 0.01 302);
+  --sidebar-accent: oklch(0.32 0.05 70);
+  --sidebar-accent-foreground: oklch(0.93 0.07 80);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.72 0.19 302);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Fichr dossier — print/PDF mode: hide the app shell, show only #fichr-dossier */
+@media print {
+  body {
+    background: white !important;
+  }
+  .fichr-app {
+    display: none !important;
+  }
+  #fichr-dossier {
+    display: block !important;
+  }
+}
+
+@layer utilities {
+  /* Thin custom scrollbar with violet thumb for long scrollable lists */
+  .fichr-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: oklch(0.55 0.26 302 / 0.45) transparent;
+  }
+  .fichr-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .fichr-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .fichr-scroll::-webkit-scrollbar-thumb {
+    background: oklch(0.55 0.26 302 / 0.45);
+    border-radius: 9999px;
+  }
+  .fichr-scroll::-webkit-scrollbar-thumb:hover {
+    background: oklch(0.55 0.26 302 / 0.7);
+  }
+  .dark .fichr-scroll {
+    scrollbar-color: oklch(0.72 0.19 302 / 0.5) transparent;
+  }
+  .dark .fichr-scroll::-webkit-scrollbar-thumb {
+    background: oklch(0.72 0.19 302 / 0.5);
+  }
+  .dark .fichr-scroll::-webkit-scrollbar-thumb:hover {
+    background: oklch(0.72 0.19 302 / 0.75);
+  }
+}
