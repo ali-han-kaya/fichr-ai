@@ -95,6 +95,20 @@ async function isForcedReanalysis(request: Request): Promise<boolean> {
   }
 }
 
+function analysisExistsResponse() {
+  return NextResponse.json(
+    {
+      error: 'Bu fikir zaten analiz edildi; yeniden analiz için force: true gönderin.',
+      code: 'ANALYSIS_EXISTS',
+    },
+    { status: 409 },
+  )
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002'
+}
+
 // POST /api/ideas/[id]/analyze — LLM scoring, saves Analysis, advances stage only forward
 export async function POST(request: Request, { params }: RouteContext) {
   const rl = checkRateLimit(request, { key: 'analyze', limit: 8, windowMs: 60_000 })
@@ -107,14 +121,9 @@ export async function POST(request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: 'Fikir bulunamadı' }, { status: 404 })
     }
 
-    if (idea.analysis && !(await isForcedReanalysis(request))) {
-      return NextResponse.json(
-        {
-          error: 'Bu fikir zaten analiz edildi; yeniden analiz için force: true gönderin.',
-          code: 'ANALYSIS_EXISTS',
-        },
-        { status: 409 },
-      )
+    const force = await isForcedReanalysis(request)
+    if (idea.analysis && !force) {
+      return analysisExistsResponse()
     }
 
     const userPrompt = [
@@ -153,17 +162,27 @@ export async function POST(request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: 'Analiz sağlanamadı, lütfen tekrar dene' }, { status: 502 })
     }
 
-    await db.$transaction([
-      db.analysis.upsert({
-        where: { ideaId: id },
-        update: { ...analysis },
-        create: { ideaId: id, ...analysis },
-      }),
-      db.idea.updateMany({
-        where: { id, stage: { in: stagesBefore('ANALYZED') } },
-        data: { stage: 'ANALYZED' },
-      }),
-    ])
+    try {
+      await db.$transaction([
+        force
+          ? db.analysis.upsert({
+              where: { ideaId: id },
+              update: { ...analysis, createdAt: new Date() },
+              create: { ideaId: id, ...analysis },
+            })
+          : db.analysis.create({ data: { ideaId: id, ...analysis } }),
+        db.idea.updateMany({
+          where: { id, stage: { in: stagesBefore('ANALYZED') } },
+          data: { stage: 'ANALYZED' },
+        }),
+      ])
+    } catch (error) {
+      // Concurrent first analysis: the unique ideaId lets only one create win.
+      if (!force && isUniqueViolation(error)) {
+        return analysisExistsResponse()
+      }
+      throw error
+    }
 
     const fresh = await db.idea.findUnique({ where: { id }, include: ideaInclude })
     if (!fresh) {

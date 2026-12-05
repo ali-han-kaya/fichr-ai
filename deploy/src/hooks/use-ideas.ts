@@ -110,6 +110,12 @@ export function useAnalyzeIdea() {
         method: 'POST',
       }),
     onSuccess: invalidate,
+    onError: (error) => {
+      // Another tab may have created the analysis; refresh the panel out of its empty state.
+      if (error instanceof ApiError && error.status === 409) {
+        invalidate()
+      }
+    },
   })
 }
 
