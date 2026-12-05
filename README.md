@@ -69,7 +69,7 @@ bun run dev            # http://localhost:3000
 npm: `npm install` (`bun.lock` kullanılmaz) · `npx prisma generate` · `npx prisma db push` · `npm run dev`.
 
 SQLite verisi `db/custom.db`; AI için `.z-ai-config` isteğe bağlıdır
-([AI kimliği](#ai-kimliği-z-ai-web-dev-sdk)).
+([AI kimliği](#ai-kimliği)).
 
 ## Kurulum
 
@@ -130,15 +130,16 @@ hata mesajı döner.
 
 ## AI kimliği
 
-Analiz ve plan adımları `src/lib/llm.ts` içindeki OpenAI uyumlu `fetch` ile,
-araştırma araması ise `z-ai-web-dev-sdk` (`functions.invoke('web_search')`) ile
-çalışır. Kimlik tanımlı değilse bu üç akış **502** döner; uygulamanın geri kalanı
-(yakalama, listeleme, dışa aktarma, istatistik) çalışmaya devam eder.
+Analiz, plan ve araştırma araması aynı `.z-ai-config` kimliğiyle
+`src/lib/llm.ts` üzerinden çalışır; chat OpenAI uyumlu `/chat/completions`,
+arama ise `/functions/invoke` (`web_search`) uç noktasını kullanır. Kimlik
+tanımlı değilse bu üç akış **502** döner; uygulamanın geri kalanı (yakalama,
+listeleme, dışa aktarma, istatistik) çalışmaya devam eder.
 
 | Akış | Rota | Çağrı | Kimlik yoksa |
 |---|---|---|---|
 | Analiz | `src/app/api/ideas/[id]/analyze/route.ts` | `chatWithRetry` (`fetch`, `src/lib/llm.ts`) | 2 deneme sonrası `502` `{"error":"Analiz sağlanamadı, lütfen tekrar dene"}` |
-| Araştırma | `src/app/api/ideas/[id]/research/route.ts` | `web_search` + `chatWithRetry` | `502` `{"error":"Araştırma sağlanamadı, lütfen tekrar dene"}` |
+| Araştırma | `src/app/api/ideas/[id]/research/route.ts` | `search` + `chatWithRetry` | `502` `{"error":"Araştırma sağlanamadı, lütfen tekrar dene"}` |
 | Plan | `src/app/api/ideas/[id]/plan/route.ts` | `chatWithRetry` (`fetch`, `src/lib/llm.ts`) | 2 deneme sonrası `502` `{"error":"Plan sağlanamadı, lütfen tekrar dene"}` |
 
 AI çağrılarında deneme başına **40 sn** `AbortSignal.timeout`, toplam **90 sn**
@@ -249,7 +250,7 @@ npm: `npx tsc --noEmit` · `npm run build`.
 | `P2021` / `no such table` | Şema veritabanına uygulanmamış | `bun x prisma db push` (npm: `npx prisma db push`) |
 | `P1012: Environment variable not found: DATABASE_URL` | `.env` yok | `cp .env.example .env` |
 | `Unable to open the database file` (`bun run start` sonrası API 500) | Standalone sunucu `.next/standalone`'a geçer; göreli `DATABASE_URL` çözülmez | `bun run dev`; üretim için aşağıdaki nota bakın. |
-| AI uçları `502` | `.z-ai-config` yok veya geçersiz | [AI kimliği](#ai-kimliği-z-ai-web-dev-sdk) bölümündeki dosyayı oluşturun; `baseUrl` `/v1` ile bitmeli |
+| AI uçları `502` | `.z-ai-config` yok veya geçersiz | [AI kimliği](#ai-kimliği) bölümündeki dosyayı oluşturun; `baseUrl` `/v1` ile bitmeli |
 | `429` | Limiter: kova başına dakikada 8 istek | `Retry-After` saniyesi kadar bekleyin; kova `x-forwarded-for`'un ilk adresidir |
 | Port 3000 kullanımda | Başka bir süreç dinliyor | `npx next dev -p 3001` veya 3000'i boşaltın |
 

@@ -23,6 +23,14 @@ interface ZaiConfig {
   token?: string
 }
 
+export interface WebSearchResult {
+  name: string
+  url: string
+  snippet: string
+  host_name: string
+  date: string
+}
+
 // Vercel fonksiyon bütçesi 120 sn. Üç deneme x 90 sn bu bütçeyi aşar.
 // En kötü durum: 2 x 40 sn + 0.75 sn ara = 80.75 sn; araştırmada 30 sn
 // web aramasıyla birlikte ~111 sn, 120 sn'nin altında kalır.
@@ -110,6 +118,10 @@ async function loadZaiConfig(): Promise<ZaiConfig> {
   )
 }
 
+function asString(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
 function chatHeaders(config: ZaiConfig): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -155,6 +167,50 @@ export async function chat(
     throw new LLMRequestError('LLM boş yanıt döndürdü', { retryable: true })
   }
   return content
+}
+
+/**
+ * Canlı web araması; SDK ile aynı `/functions/invoke` sözleşmesini kullanır.
+ * Doğrudan fetch sayesinde 30 sn AbortSignal.timeout gerçekten isteği iptal eder.
+ */
+export async function search(
+  query: string,
+  num = 8,
+  options: { signal?: AbortSignal } = {},
+): Promise<WebSearchResult[]> {
+  const config = await loadZaiConfig()
+  const response = await fetch(`${config.baseUrl}/functions/invoke`, {
+    method: 'POST',
+    headers: chatHeaders(config),
+    body: JSON.stringify({
+      function_name: 'web_search',
+      arguments: { query, num: Math.min(Math.max(num, 1), 10) },
+    }),
+    signal: combineSignals(options.signal, AbortSignal.timeout(WEB_SEARCH_TIMEOUT_MS)),
+  })
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '')
+    throw new LLMRequestError(
+      `Web araması ${response.status} döndürdü${detail ? `: ${detail.slice(0, 200)}` : ''}`,
+      { status: response.status, retryable: isRetryableStatus(response.status) },
+    )
+  }
+
+  const payload = (await response.json()) as { result?: unknown }
+  const results = Array.isArray(payload.result) ? payload.result : []
+  return results
+    .map((item) => {
+      const result = item as Record<string, unknown>
+      return {
+        name: asString(result.name),
+        url: asString(result.url),
+        snippet: asString(result.snippet),
+        host_name: asString(result.host_name),
+        date: asString(result.date),
+      }
+    })
+    .filter((item) => item.name || item.url)
 }
 
 export interface ChatRetryOptions<T> {
@@ -207,31 +263,6 @@ export async function chatWithRetry<T = string>(
   throw lastError instanceof Error
     ? lastError
     : new LLMRequestError('LLM çağrısı başarısız', { retryable: false })
-}
-
-/**
- * SDK'nın Promise tabanlı araması için zaman aşımı.
- * SDK fetch'e signal kabul etmiyor; route en azından 30 sn sonra 502 döner.
- */
-export async function withTimeoutSignal<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  label: string,
-): Promise<T> {
-  const signal = AbortSignal.timeout(timeoutMs)
-  if (signal.aborted) {
-    throw new LLMRequestError(`${label} zaman aşımına uğradı`, { retryable: true })
-  }
-
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => {
-      reject(new LLMRequestError(`${label} zaman aşımına uğradı`, { retryable: true }))
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-    promise.then(resolve, reject).finally(() => {
-      signal.removeEventListener('abort', onAbort)
-    })
-  })
 }
 
 /**

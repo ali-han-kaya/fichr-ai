@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { db } from '@/lib/db'
-import { chatWithRetry, withTimeoutSignal, WEB_SEARCH_TIMEOUT_MS } from '@/lib/llm'
+import { chatWithRetry, search } from '@/lib/llm'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { ideaInclude, serializeIdea } from '@/lib/serialize'
 import { stagesBefore } from '@/lib/types'
@@ -140,13 +140,3 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
 }
 
-async function search(query: string) {
-  const { default: ZAI } = await import('z-ai-web-dev-sdk')
-  const zai = await ZAI.create()
-  const results = await withTimeoutSignal(
-    zai.functions.invoke('web_search', { query, num: 8 }),
-    WEB_SEARCH_TIMEOUT_MS,
-    'web_search',
-  )
-  return Array.isArray(results) ? results : []
-}
