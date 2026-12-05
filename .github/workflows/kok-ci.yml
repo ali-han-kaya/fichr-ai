@@ -54,6 +54,9 @@ jobs:
       - name: Rate limit regresyonu
         run: bun run test:rate-limit
 
+      - name: Analyze stage regresyonu
+        run: bun run test:analyze-stage
+
       - name: Build
         run: bun run build
         env:
