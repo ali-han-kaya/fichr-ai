@@ -58,6 +58,56 @@ export function isSearchConfigured(): boolean {
   return (process.env.TAVILY_API_KEY ?? '').trim().length > 0
 }
 
+// Vercel fonksiyon bütçesi 120 sn. Üç deneme x 90 sn bu bütçeyi aşar.
+// En kötü durum: 2 x 40 sn + 0.75 sn ara = 80.75 sn; araştırmada 30 sn
+// web aramasıyla birlikte ~111 sn, 120 sn'nin altında kalır.
+export const AI_MAX_ATTEMPTS = 2
+export const AI_ATTEMPT_TIMEOUT_MS = 40_000
+export const AI_TOTAL_BUDGET_MS = 90_000
+export const AI_RETRY_DELAY_MS = 750
+export const WEB_SEARCH_TIMEOUT_MS = 30_000
+
+export class LLMRequestError extends Error {
+  readonly retryable: boolean
+  readonly status?: number
+
+  constructor(message: string, options: { retryable?: boolean; status?: number } = {}) {
+    super(message)
+    this.name = 'LLMRequestError'
+    this.retryable = options.retryable ?? false
+    this.status = options.status
+  }
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 408 || status === 425 || status === 429 || status >= 500
+}
+
+function isRetryableError(error: unknown): boolean {
+  if (error instanceof LLMRequestError) return error.retryable
+  if (error instanceof DOMException && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+    return true
+  }
+  return error instanceof TypeError || error instanceof SyntaxError
+}
+
+function combineSignals(...signals: Array<AbortSignal | undefined>): AbortSignal {
+  const present = signals.filter((signal): signal is AbortSignal => signal !== undefined)
+  if (present.length === 1) return present[0]
+
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  for (const signal of present) {
+    if (signal.aborted) {
+      controller.abort()
+      break
+    }
+    signal.addEventListener('abort', abort, { once: true })
+  }
+  if (present.some((signal) => signal.aborted)) controller.abort()
+  return controller.signal
+}
+
 function asString(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
@@ -74,12 +124,18 @@ function safeHost(url: string): string {
  * Tek seferlik, akışsız (non-streaming) chat tamamlama.
  * İlk mesaj 'assistant' rolündeyse (platform konvansiyonu) OpenAI uyumlu
  * sağlayıcılar için 'system' rolüne dönüştürülür.
- * Boş yanıt hata fırlatır — çağıran taraf yeniden dener/hata yönetir.
+ * Her deneme kendi AbortSignal.timeout'u ile sınırlanır; toplam bütçe
+ * chatWithRetry tarafından yönetilir.
  */
-export async function chat(messages: ChatMessageDTO[]): Promise<string> {
+export async function chat(
+  messages: ChatMessageDTO[],
+  options: { signal?: AbortSignal } = {},
+): Promise<string> {
   const key = apiKey()
   if (!key) {
-    throw new Error('AI yapılandırılmamış: AI_API_KEY tanımlı değil')
+    throw new LLMRequestError('AI yapılandırılmamış: AI_API_KEY tanımlı değil', {
+      retryable: false,
+    })
   }
 
   const normalized = messages.map((message, index) =>
@@ -88,6 +144,7 @@ export async function chat(messages: ChatMessageDTO[]): Promise<string> {
       : message,
   )
 
+  const signal = combineSignals(options.signal, AbortSignal.timeout(AI_ATTEMPT_TIMEOUT_MS))
   const response = await fetch(`${baseUrl()}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -99,22 +156,75 @@ export async function chat(messages: ChatMessageDTO[]): Promise<string> {
       messages: normalized,
       temperature: 0.7,
     }),
-    signal: AbortSignal.timeout(90_000),
+    signal,
   })
 
   if (!response.ok) {
     const detail = await response.text().catch(() => '')
-    throw new Error(
+    throw new LLMRequestError(
       `AI sağlayıcısı ${response.status} döndürdü${detail ? `: ${detail.slice(0, 200)}` : ''}`,
+      { status: response.status, retryable: isRetryableStatus(response.status) },
     )
   }
 
   const completion = (await response.json()) as ChatCompletionResult
   const content = completion.choices?.[0]?.message?.content
   if (!content || !content.trim()) {
-    throw new Error('LLM boş yanıt döndürdü')
+    throw new LLMRequestError('LLM boş yanıt döndürdü', { retryable: true })
   }
   return content
+}
+
+export interface ChatRetryOptions<T> {
+  label?: string
+  validate?: (content: string) => T | null
+}
+
+/**
+ * Analyzer/research/plan için ortak retry politikası:
+ * - en fazla 2 deneme
+ * - deneme başına 40 sn AbortSignal.timeout
+ * - toplam 90 sn bütçe
+ * - 408/425/429/5xx, ağ hatası, timeout veya doğrulanamayan yanıtta tekrar dene
+ */
+export async function chatWithRetry<T = string>(
+  messages: ChatMessageDTO[],
+  options: ChatRetryOptions<T> = {},
+): Promise<T> {
+  const label = options.label ?? 'LLM'
+  const validate =
+    options.validate ??
+    ((content: string) => (content.trim() ? (content as unknown as T) : null))
+  const budgetSignal = AbortSignal.timeout(AI_TOTAL_BUDGET_MS)
+  let lastError: unknown = new LLMRequestError('LLM çağrısı başarısız', { retryable: true })
+
+  for (let attempt = 1; attempt <= AI_MAX_ATTEMPTS; attempt++) {
+    if (budgetSignal.aborted) break
+
+    try {
+      const content = await chat(messages, { signal: budgetSignal })
+      const validated = validate(content)
+      if (validated !== null) return validated
+      lastError = new LLMRequestError('LLM yanıtı doğrulanamadı', { retryable: true })
+      console.error(`[${label}] attempt ${attempt}: invalid response`)
+    } catch (error) {
+      lastError = error
+      console.error(`[${label}] attempt ${attempt} failed:`, error)
+    }
+
+    if (attempt >= AI_MAX_ATTEMPTS || budgetSignal.aborted) break
+    if (!isRetryableError(lastError)) break
+    await new Promise((resolve) => setTimeout(resolve, AI_RETRY_DELAY_MS))
+  }
+
+  if (budgetSignal.aborted) {
+    throw new LLMRequestError(`LLM toplam süresi aşıldı (${AI_TOTAL_BUDGET_MS} ms)`, {
+      retryable: false,
+    })
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new LLMRequestError('LLM çağrısı başarısız', { retryable: false })
 }
 
 /**
@@ -138,7 +248,7 @@ export async function search(query: string, num = 8): Promise<WebSearchResult[]>
       search_depth: 'basic',
       include_answer: false,
     }),
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(WEB_SEARCH_TIMEOUT_MS),
   })
 
   if (!response.ok) {

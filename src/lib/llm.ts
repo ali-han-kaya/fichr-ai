@@ -1,4 +1,6 @@
-import ZAI from 'z-ai-web-dev-sdk'
+import { readFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 
 export interface ChatMessageDTO {
   role: 'user' | 'assistant'
@@ -13,22 +15,223 @@ interface ChatCompletionResult {
   }>
 }
 
+interface ZaiConfig {
+  baseUrl: string
+  apiKey: string
+  chatId?: string
+  userId?: string
+  token?: string
+}
+
+// Vercel fonksiyon bütçesi 120 sn. Üç deneme x 90 sn bu bütçeyi aşar.
+// En kötü durum: 2 x 40 sn + 0.75 sn ara = 80.75 sn; araştırmada 30 sn
+// web aramasıyla birlikte ~111 sn, 120 sn'nin altında kalır.
+export const AI_MAX_ATTEMPTS = 2
+export const AI_ATTEMPT_TIMEOUT_MS = 40_000
+export const AI_TOTAL_BUDGET_MS = 90_000
+export const AI_RETRY_DELAY_MS = 750
+export const WEB_SEARCH_TIMEOUT_MS = 30_000
+
+export class LLMRequestError extends Error {
+  readonly retryable: boolean
+  readonly status?: number
+
+  constructor(message: string, options: { retryable?: boolean; status?: number } = {}) {
+    super(message)
+    this.name = 'LLMRequestError'
+    this.retryable = options.retryable ?? false
+    this.status = options.status
+  }
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 408 || status === 425 || status === 429 || status >= 500
+}
+
+function isRetryableError(error: unknown): boolean {
+  if (error instanceof LLMRequestError) return error.retryable
+  if (error instanceof DOMException && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+    return true
+  }
+  return error instanceof TypeError || error instanceof SyntaxError
+}
+
+function combineSignals(...signals: Array<AbortSignal | undefined>): AbortSignal {
+  const present = signals.filter((signal): signal is AbortSignal => signal !== undefined)
+  if (present.length === 1) return present[0]
+
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  for (const signal of present) {
+    if (signal.aborted) {
+      controller.abort()
+      break
+    }
+    signal.addEventListener('abort', abort, { once: true })
+  }
+  if (present.some((signal) => signal.aborted)) controller.abort()
+  return controller.signal
+}
+
+async function loadZaiConfig(): Promise<ZaiConfig> {
+  const configPaths = [
+    path.join(process.cwd(), '.z-ai-config'),
+    path.join(os.homedir(), '.z-ai-config'),
+    '/etc/.z-ai-config',
+  ]
+
+  for (const filePath of configPaths) {
+    try {
+      const raw = await readFile(filePath, 'utf8')
+      const parsed = JSON.parse(raw) as Partial<ZaiConfig>
+      if (
+        typeof parsed.baseUrl === 'string' &&
+        parsed.baseUrl.trim() &&
+        typeof parsed.apiKey === 'string' &&
+        parsed.apiKey.trim()
+      ) {
+        return {
+          baseUrl: parsed.baseUrl.trim().replace(/\/+$/, ''),
+          apiKey: parsed.apiKey,
+          chatId: typeof parsed.chatId === 'string' ? parsed.chatId : undefined,
+          userId: typeof parsed.userId === 'string' ? parsed.userId : undefined,
+          token: typeof parsed.token === 'string' ? parsed.token : undefined,
+        }
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.error(`Error reading or parsing config file at ${filePath}:`, error)
+      }
+    }
+  }
+
+  throw new Error(
+    'Configuration file not found or invalid. Please create .z-ai-config in your project, home directory, or /etc.',
+  )
+}
+
+function chatHeaders(config: ZaiConfig): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${config.apiKey}`,
+    'X-Z-AI-From': 'Z',
+  }
+  if (config.chatId) headers['X-Chat-Id'] = config.chatId
+  if (config.userId) headers['X-User-Id'] = config.userId
+  if (config.token) headers['X-Token'] = config.token
+  return headers
+}
+
 /**
- * Single non-streaming chat completion (thinking disabled).
- * System prompts are sent with role 'assistant' (platform convention).
- * Throws when the model returns an empty response — callers handle retries/errors.
+ * Tek seferlik, akışsız chat tamamlama.
+ * Her deneme kendi AbortSignal.timeout'u ile sınırlanır; toplam bütçe
+ * chatWithRetry tarafından yönetilir.
  */
-export async function chat(messages: ChatMessageDTO[]): Promise<string> {
-  const zai = await ZAI.create()
-  const completion = (await zai.chat.completions.create({
-    messages,
-    thinking: { type: 'disabled' },
-  })) as ChatCompletionResult
+export async function chat(
+  messages: ChatMessageDTO[],
+  options: { signal?: AbortSignal } = {},
+): Promise<string> {
+  const config = await loadZaiConfig()
+  const signal = combineSignals(options.signal, AbortSignal.timeout(AI_ATTEMPT_TIMEOUT_MS))
+
+  const response = await fetch(`${config.baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: chatHeaders(config),
+    body: JSON.stringify({ messages, thinking: { type: 'disabled' } }),
+    signal,
+  })
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '')
+    throw new LLMRequestError(
+      `AI sağlayıcısı ${response.status} döndürdü${detail ? `: ${detail.slice(0, 200)}` : ''}`,
+      { status: response.status, retryable: isRetryableStatus(response.status) },
+    )
+  }
+
+  const completion = (await response.json()) as ChatCompletionResult
   const content = completion.choices?.[0]?.message?.content
   if (!content || !content.trim()) {
-    throw new Error('LLM boş yanıt döndürdü')
+    throw new LLMRequestError('LLM boş yanıt döndürdü', { retryable: true })
   }
   return content
+}
+
+export interface ChatRetryOptions<T> {
+  label?: string
+  validate?: (content: string) => T | null
+}
+
+/**
+ * Analyzer/research/plan için ortak retry politikası:
+ * - en fazla 2 deneme
+ * - deneme başına 40 sn AbortSignal.timeout
+ * - toplam 90 sn bütçe
+ * - 408/425/429/5xx, ağ hatası, timeout veya doğrulanamayan yanıtta tekrar dene
+ */
+export async function chatWithRetry<T = string>(
+  messages: ChatMessageDTO[],
+  options: ChatRetryOptions<T> = {},
+): Promise<T> {
+  const label = options.label ?? 'LLM'
+  const validate =
+    options.validate ??
+    ((content: string) => (content.trim() ? (content as unknown as T) : null))
+  const budgetSignal = AbortSignal.timeout(AI_TOTAL_BUDGET_MS)
+  let lastError: unknown = new LLMRequestError('LLM çağrısı başarısız', { retryable: true })
+
+  for (let attempt = 1; attempt <= AI_MAX_ATTEMPTS; attempt++) {
+    if (budgetSignal.aborted) break
+
+    try {
+      const content = await chat(messages, { signal: budgetSignal })
+      const validated = validate(content)
+      if (validated !== null) return validated
+      lastError = new LLMRequestError('LLM yanıtı doğrulanamadı', { retryable: true })
+      console.error(`[${label}] attempt ${attempt}: invalid response`)
+    } catch (error) {
+      lastError = error
+      console.error(`[${label}] attempt ${attempt} failed:`, error)
+    }
+
+    if (attempt >= AI_MAX_ATTEMPTS || budgetSignal.aborted) break
+    if (!isRetryableError(lastError)) break
+    await new Promise((resolve) => setTimeout(resolve, AI_RETRY_DELAY_MS))
+  }
+
+  if (budgetSignal.aborted) {
+    throw new LLMRequestError(`LLM toplam süresi aşıldı (${AI_TOTAL_BUDGET_MS} ms)`, {
+      retryable: false,
+    })
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new LLMRequestError('LLM çağrısı başarısız', { retryable: false })
+}
+
+/**
+ * SDK'nın Promise tabanlı araması için zaman aşımı.
+ * SDK fetch'e signal kabul etmiyor; route en azından 30 sn sonra 502 döner.
+ */
+export async function withTimeoutSignal<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string,
+): Promise<T> {
+  const signal = AbortSignal.timeout(timeoutMs)
+  if (signal.aborted) {
+    throw new LLMRequestError(`${label} zaman aşımına uğradı`, { retryable: true })
+  }
+
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(new LLMRequestError(`${label} zaman aşımına uğradı`, { retryable: true }))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(resolve, reject).finally(() => {
+      signal.removeEventListener('abort', onAbort)
+    })
+  })
 }
 
 /**

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { db } from '@/lib/db'
-import { chat, search, isLLMConfigured, isSearchConfigured } from '@/lib/llm'
+import { chatWithRetry, search, isLLMConfigured, isSearchConfigured } from '@/lib/llm'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { ideaInclude, serializeIdea } from '@/lib/serialize'
 import { stagesBefore } from '@/lib/types'
@@ -118,18 +118,13 @@ export async function POST(request: Request, { params }: RouteContext) {
       'Sadece özeti yaz; başlık, selamlama veya ek açıklama ekleme.',
     ].join('\n')
 
-    let summary = ''
-    try {
-      summary = await chat([
+    const summary = await chatWithRetry(
+      [
         { role: 'assistant', content: SYSTEM_PROMPT },
         { role: 'user', content: userPrompt },
-      ])
-    } catch (error) {
-      console.error(`[POST /api/ideas/${id}/research] summary LLM failed:`, error)
-    }
-    if (!summary.trim()) {
-      return NextResponse.json({ error: 'Araştırma sağlanamadı, lütfen tekrar dene' }, { status: 502 })
-    }
+      ],
+      { label: `POST /api/ideas/${id}/research` },
+    )
 
     // 3) Persist ResearchRun + Sources, advance stage (never downgrade)
     await db.researchRun.create({

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { chat, isLLMConfigured } from '@/lib/llm'
+import { chatWithRetry, isLLMConfigured } from '@/lib/llm'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { ideaInclude, serializeIdea } from '@/lib/serialize'
 import { stagesBefore } from '@/lib/types'
@@ -69,18 +69,13 @@ export async function POST(request: Request, { params }: RouteContext) {
       .filter((line): line is string => line !== null)
       .join('\n')
 
-    let content = ''
-    try {
-      content = await chat([
+    const content = await chatWithRetry(
+      [
         { role: 'assistant', content: SYSTEM_PROMPT },
         { role: 'user', content: userPrompt },
-      ])
-    } catch (error) {
-      console.error(`[POST /api/ideas/${id}/plan] LLM failed:`, error)
-    }
-    if (!content.trim()) {
-      return NextResponse.json({ error: 'Plan sağlanamadı, lütfen tekrar dene' }, { status: 502 })
-    }
+      ],
+      { label: `POST /api/ideas/${id}/plan` },
+    )
 
     await db.$transaction([
       db.plan.upsert({

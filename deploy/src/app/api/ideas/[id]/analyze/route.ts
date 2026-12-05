@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { chat, extractJson, isLLMConfigured } from '@/lib/llm'
+import { chatWithRetry, extractJson, isLLMConfigured } from '@/lib/llm'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { ideaInclude, serializeIdea } from '@/lib/serialize'
 import { stagesBefore } from '@/lib/types'
@@ -154,24 +154,10 @@ export async function POST(request: Request, { params }: RouteContext) {
       { role: 'user' as const, content: userPrompt },
     ]
 
-    // Initial attempt + 2 retries before giving up.
-    const MAX_ATTEMPTS = 3
-    let analysis: NormalizedAnalysis | null = null
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS && !analysis; attempt++) {
-      try {
-        const content = await chat(messages)
-        analysis = normalizeAnalysis(extractJson<RawAnalysis>(content))
-        if (!analysis) {
-          console.error(`[POST /api/ideas/${id}/analyze] attempt ${attempt}: unparseable LLM JSON`)
-        }
-      } catch (error) {
-        console.error(`[POST /api/ideas/${id}/analyze] attempt ${attempt} failed:`, error)
-      }
-    }
-
-    if (!analysis) {
-      return NextResponse.json({ error: 'Analiz sağlanamadı, lütfen tekrar dene' }, { status: 502 })
-    }
+    const analysis = await chatWithRetry<NormalizedAnalysis>(messages, {
+      label: `POST /api/ideas/${id}/analyze`,
+      validate: (content) => normalizeAnalysis(extractJson<RawAnalysis>(content)),
+    })
 
     try {
       await db.$transaction([

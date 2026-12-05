@@ -128,17 +128,23 @@ hata mesajı döner.
   uçları sizin adınıza çalışır.
 - **Veritabanı** tek SQLite dosyasıdır (`db/custom.db`) ve repoda izlenmez.
 
-## AI kimliği (`z-ai-web-dev-sdk`)
+## AI kimliği
 
-Analiz, araştırma ve plan adımları `z-ai-web-dev-sdk` (`package.json`, `^0.0.18`)
-üzerinden çalışır. Kimlik tanımlı değilse bu üç akış **502** döner; uygulamanın
-geri kalanı (yakalama, listeleme, dışa aktarma, istatistik) çalışmaya devam eder.
+Analiz ve plan adımları `src/lib/llm.ts` içindeki OpenAI uyumlu `fetch` ile,
+araştırma araması ise `z-ai-web-dev-sdk` (`functions.invoke('web_search')`) ile
+çalışır. Kimlik tanımlı değilse bu üç akış **502** döner; uygulamanın geri kalanı
+(yakalama, listeleme, dışa aktarma, istatistik) çalışmaya devam eder.
 
-| Akış | Rota | SDK çağrısı | Kimlik yoksa |
+| Akış | Rota | Çağrı | Kimlik yoksa |
 |---|---|---|---|
-| Analiz | `src/app/api/ideas/[id]/analyze/route.ts` | `chat.completions.create` (`src/lib/llm.ts`) | 3 deneme sonrası `502` `{"error":"Analiz sağlanamadı, lütfen tekrar dene"}` |
-| Araştırma | `src/app/api/ideas/[id]/research/route.ts` | `functions.invoke('web_search')` | `502` `{"error":"Araştırma sağlanamadı, lütfen tekrar dene"}` |
-| Plan | `src/app/api/ideas/[id]/plan/route.ts` | `chat.completions.create` (`src/lib/llm.ts`) | `502` `{"error":"Plan sağlanamadı, lütfen tekrar dene"}` |
+| Analiz | `src/app/api/ideas/[id]/analyze/route.ts` | `chatWithRetry` (`fetch`, `src/lib/llm.ts`) | 2 deneme sonrası `502` `{"error":"Analiz sağlanamadı, lütfen tekrar dene"}` |
+| Araştırma | `src/app/api/ideas/[id]/research/route.ts` | `web_search` + `chatWithRetry` | `502` `{"error":"Araştırma sağlanamadı, lütfen tekrar dene"}` |
+| Plan | `src/app/api/ideas/[id]/plan/route.ts` | `chatWithRetry` (`fetch`, `src/lib/llm.ts`) | 2 deneme sonrası `502` `{"error":"Plan sağlanamadı, lütfen tekrar dene"}` |
+
+AI çağrılarında deneme başına **40 sn** `AbortSignal.timeout`, toplam **90 sn**
+bütçe ve en fazla **2 deneme** vardır. Böylece 3 x 90 sn’lik eski yaklaşım
+Vercel’in **120 sn** fonksiyon sınırını aşmaz; araştırmada 30 sn’lik web araması
+da hesaba katıldığında en kötü durum yaklaşık 111 sn’dir.
 
 Üç rota da **kova başına** dakikada **8** istekle sınırlıdır
 (`src/lib/rate-limit.ts`; `key`: `analyze` / `research` / `plan`). Kova anahtarı
@@ -148,8 +154,8 @@ yeniden başlatma ya da ikinci bir örnek kovaları sıfırdan başlatır.
 
 ### `.z-ai-config`
 
-SDK kimliği bir JSON dosyasından okunur. Arama sırası
-(`z-ai-web-dev-sdk@0.0.18`, `dist/index.js`):
+AI kimliği bir JSON dosyasından okunur. Arama sırası (`chat` ve `web_search`
+aynı dosyayı okur):
 
 1. `./.z-ai-config` (proje kökü)
 2. `~/.z-ai-config`
@@ -164,9 +170,9 @@ SDK kimliği bir JSON dosyasından okunur. Arama sırası
 }
 ```
 
-- `baseUrl` **`/v1` ile bitmeli**; SDK istekleri `Authorization: Bearer <apiKey>`
+- `baseUrl` **`/v1` ile bitmeli**; istekler `Authorization: Bearer <apiKey>`
   başlığıyla atar.
-- Dosya yoksa ya da `baseUrl`/`apiKey` boşsa SDK şu hatayı fırlatır:
+- Dosya yoksa ya da `baseUrl`/`apiKey` boşsa uygulama şu hatayı fırlatır:
   `Configuration file not found or invalid. Please create .z-ai-config in your project, home directory, or /etc.`
 - `.z-ai-config` **depoda izlenmiyor** (`.gitignore`). Anahtarı commit'lemeyin;
   kişisel makinede `~/.z-ai-config` kullanmak proje kökünü temiz tutar.
