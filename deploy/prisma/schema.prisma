@@ -1,0 +1,75 @@
+// Fichr AI — veri modeli (Vercel/PostgreSQL sürümü)
+// Idea yaşam döngüsü: SPARK → RESEARCHED → ANALYZED → READY (stage string olarak saklanır)
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+model Idea {
+  id          String        @id @default(cuid())
+  title       String
+  description String
+  category    String        @default("Genel")
+  tags        String        @default("")
+  stage       String        @default("SPARK")
+  analysis    Analysis?
+  plan        Plan?
+  research    ResearchRun[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([stage])
+  @@index([createdAt])
+}
+
+model Analysis {
+  id          String   @id @default(cuid())
+  ideaId      String   @unique
+  idea        Idea     @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  score       Int
+  novelty     Int
+  feasibility Int
+  market      Int
+  risk        Int
+  verdict     String
+  strengths   String
+  weaknesses  String
+  suggestions String
+  createdAt   DateTime @default(now())
+}
+
+model ResearchRun {
+  id        String   @id @default(cuid())
+  ideaId    String
+  idea      Idea     @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  query     String
+  summary   String
+  createdAt DateTime @default(now())
+  sources   Source[]
+}
+
+model Source {
+  id         String      @id @default(cuid())
+  researchId String
+  research   ResearchRun @relation(fields: [researchId], references: [id], onDelete: Cascade)
+  title      String
+  url        String
+  snippet    String
+  host       String      @default("")
+  date       String      @default("")
+}
+
+model Plan {
+  id        String   @id @default(cuid())
+  ideaId    String   @unique
+  idea      Idea     @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  content   String
+  createdAt DateTime @default(now())
+}

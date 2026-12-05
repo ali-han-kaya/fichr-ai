@@ -200,9 +200,34 @@ src/hooks        veri kancaları
 src/lib          yardımcılar
 prisma           şema
 tests            kabuk testleri (3 betik)
+deploy/          Vercel'e çıkacak sürüm (aşağıya bakın)
 ```
 
 `.zscripts/`, `Caddyfile` ve `mini-services/` yalnız barındırma/platform içindir; yerel kurulumda gerekmez.
+
+## `deploy/` — Vercel sürümü
+
+Bu depoda **iki çalışma biçimi** var. Karışmasın diye ikisi de burada, tek yerde:
+
+| | kök dizin (bu README) | `deploy/` |
+|---|---|---|
+| Amaç | yerel geliştirme | Vercel production |
+| Veritabanı | SQLite (`prisma/schema.prisma` → `sqlite`) | PostgreSQL + Neon pooled (`deploy/prisma/schema.prisma`) |
+| Paket yöneticisi | bun (`bun.lock`) | npm (`package-lock.json`) |
+| Çalıştırma | `bun run dev` | Vercel kendi derler |
+
+**Neden ayrı?** Vercel'in sunucusuz ortamında SQLite dosyası yaşamaz; kalıcı disk yoktur.
+Bu yüzden Vercel sürümü PostgreSQL ister. Aynı kod, farklı veri katmanı.
+
+**Vercel'de yapılacak tek ayar:** projeyi bu depoya bağlarken
+**Root Directory = `deploy`** seçin. Vercel gerisini `deploy/vercel.json` ve
+`deploy/package.json` üzerinden yürütür.
+
+Adım adım anlatım: [`deploy/README.md`](deploy/README.md).
+
+`deploy/` klasörü kendi `src/`, `public/` ve `prisma/` kopyasını taşır — Vercel
+tek başına derleyebilsin diye. Kök dizindeki değişiklikler `deploy/`'a
+**otomatik geçmez**; bir düzeltmeyi iki yerde de yapmanız gerekir.
 
 ## Doğrulama
 

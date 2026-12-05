@@ -1,0 +1,29 @@
+# bağımlılıklar
+node_modules/
+
+# Next.js derleme çıktısı
+.next/
+out/
+
+# ortam değişkenleri — ASLA paylaşmayın / repoya eklemeyin
+.env
+.env*.local
+
+# yerel geliştirme veritabanı
+/db/
+
+# loglar ve işletim sistemi dosyaları
+*.log
+.DS_Store
+
+# vercel
+.vercel/
+# KOD hatti kurulumu (O5-02): derleme onbellegi kapi gurultusu yapar
+__pycache__/
+*.pyc
+.vercel
+# .env.example depoya girer (README bu dosyayi kullaniyor); gercek sirlar girmez
+!.env.example
+
+# TypeScript derleme artefakti
+*.tsbuildinfo
