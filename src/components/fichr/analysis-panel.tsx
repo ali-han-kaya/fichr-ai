@@ -11,7 +11,7 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import { Bot, CircleCheck, CircleMinus, Lightbulb, Loader2 } from 'lucide-react'
-import { useAnalyzeIdea } from '@/hooks/use-ideas'
+import { ApiError, useAnalyzeIdea } from '@/hooks/use-ideas'
 import { useToast } from '@/hooks/use-toast'
 import {
   bulletLines,
@@ -81,6 +81,13 @@ export function AnalysisPanel({ idea }: { idea: IdeaDTO }) {
       await analyze.mutateAsync({ id: idea.id })
       toast({ title: 'Analiz tamamlandı', description: 'Fikrin puanları ve önerileri hazır.' })
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        toast({
+          title: 'Analiz zaten mevcut',
+          description: 'Bu fikir daha önce analiz edilmiş; mevcut değerlendirme gösteriliyor.',
+        })
+        return
+      }
       toast({
         variant: 'destructive',
         title: 'Analiz tamamlanamadı',
