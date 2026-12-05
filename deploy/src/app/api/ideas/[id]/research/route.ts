@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { chat, search, isLLMConfigured, isSearchConfigured } from '@/lib/llm'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { ideaInclude, serializeIdea } from '@/lib/serialize'
+import { stagesBefore } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -148,9 +149,10 @@ export async function POST(request: Request, { params }: RouteContext) {
       },
     })
 
-    if (idea.stage === 'SPARK') {
-      await db.idea.update({ where: { id }, data: { stage: 'RESEARCHED' } })
-    }
+    await db.idea.updateMany({
+      where: { id, stage: { in: stagesBefore('RESEARCHED') } },
+      data: { stage: 'RESEARCHED' },
+    })
 
     const fresh = await db.idea.findUnique({ where: { id }, include: ideaInclude })
     if (!fresh) {

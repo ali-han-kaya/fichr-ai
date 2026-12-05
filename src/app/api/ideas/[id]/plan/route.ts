@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { chat } from '@/lib/llm'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { ideaInclude, serializeIdea } from '@/lib/serialize'
+import { stagesBefore } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -12,7 +13,7 @@ type RouteContext = { params: Promise<{ id: string }> }
 const SYSTEM_PROMPT =
   "Sen 'Fichr AI' platformunun ürün stratejistisin. Türkçe, pragmatik, uygulanabilir planlar yazarsın. Markdown formatında döndür."
 
-// POST /api/ideas/[id]/plan — requires an Analysis, LLM markdown plan, saves Plan, stage → READY
+// POST /api/ideas/[id]/plan — requires an Analysis, LLM markdown plan, advances stage only forward
 export async function POST(request: Request, { params }: RouteContext) {
   const rl = checkRateLimit(request, { key: 'plan', limit: 8, windowMs: 60_000 })
   if (!rl.ok) return rateLimitResponse(rl.retryAfterSeconds)
@@ -76,7 +77,10 @@ export async function POST(request: Request, { params }: RouteContext) {
         update: { content: content.trim() },
         create: { ideaId: id, content: content.trim() },
       }),
-      db.idea.update({ where: { id }, data: { stage: 'READY' } }),
+      db.idea.updateMany({
+        where: { id, stage: { in: stagesBefore('READY') } },
+        data: { stage: 'READY' },
+      }),
     ])
 
     const fresh = await db.idea.findUnique({ where: { id }, include: ideaInclude })

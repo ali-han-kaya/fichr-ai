@@ -8,6 +8,18 @@ export function isStage(value: unknown): value is Stage {
   return typeof value === 'string' && (STAGES as string[]).includes(value)
 }
 
+const STAGE_ORDER: Record<Stage, number> = {
+  SPARK: 0,
+  RESEARCHED: 1,
+  ANALYZED: 2,
+  READY: 3,
+}
+
+/** Current stages that a transition to `target` may advance from. */
+export function stagesBefore(target: Stage): Stage[] {
+  return STAGES.filter((stage) => STAGE_ORDER[stage] < STAGE_ORDER[target])
+}
+
 export interface SourceDTO {
   id: string
   title: string

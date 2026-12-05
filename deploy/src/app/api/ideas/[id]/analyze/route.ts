@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { chat, extractJson, isLLMConfigured } from '@/lib/llm'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { ideaInclude, serializeIdea } from '@/lib/serialize'
+import { stagesBefore } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -85,7 +86,16 @@ function normalizeAnalysis(raw: RawAnalysis | null): NormalizedAnalysis | null {
   }
 }
 
-// POST /api/ideas/[id]/analyze — LLM scoring, saves Analysis, stage → ANALYZED
+async function isForcedReanalysis(request: Request): Promise<boolean> {
+  try {
+    const body: unknown = await request.json()
+    return typeof body === 'object' && body !== null && (body as { force?: unknown }).force === true
+  } catch {
+    return false
+  }
+}
+
+// POST /api/ideas/[id]/analyze — LLM scoring, saves Analysis, advances stage only forward
 export async function POST(request: Request, { params }: RouteContext) {
   // AI sağlayıcısı yapılandırılmamışsa kibar ve net bir mesajla erken çık
   if (!isLLMConfigured()) {
@@ -106,6 +116,16 @@ export async function POST(request: Request, { params }: RouteContext) {
     const idea = await db.idea.findUnique({ where: { id }, include: ideaInclude })
     if (!idea) {
       return NextResponse.json({ error: 'Fikir bulunamadı' }, { status: 404 })
+    }
+
+    if (idea.analysis && !(await isForcedReanalysis(request))) {
+      return NextResponse.json(
+        {
+          error: 'Bu fikir zaten analiz edildi; yeniden analiz için force: true gönderin.',
+          code: 'ANALYSIS_EXISTS',
+        },
+        { status: 409 },
+      )
     }
 
     const userPrompt = [
@@ -150,7 +170,10 @@ export async function POST(request: Request, { params }: RouteContext) {
         update: { ...analysis },
         create: { ideaId: id, ...analysis },
       }),
-      db.idea.update({ where: { id }, data: { stage: 'ANALYZED' } }),
+      db.idea.updateMany({
+        where: { id, stage: { in: stagesBefore('ANALYZED') } },
+        data: { stage: 'ANALYZED' },
+      }),
     ])
 
     const fresh = await db.idea.findUnique({ where: { id }, include: ideaInclude })
