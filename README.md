@@ -3,6 +3,8 @@
 Fikir yakalama ve olgunlaştırma uygulaması. Bir fikri kaydeder, puanlar, kaynak
 taraması yapar, eylem planına çevirir ve dışa aktarır. Arayüz Türkçe.
 
+![Fichr AI — Fikirden Aksiyona](public/fichr-hero.png)
+
 > Bu README'deki her teknik bilgi depodan **ölçülerek** yazıldı (dosya yolları ve
 > sürümler `package.json`, `prisma/schema.prisma`, `src/` üzerinden doğrulandı).
 
@@ -199,6 +201,8 @@ src/lib          yardımcılar
 prisma           şema
 tests            kabuk testleri (3 betik)
 ```
+
+`.zscripts/`, `Caddyfile` ve `mini-services/` yalnız barındırma/platform içindir; yerel kurulumda gerekmez.
 
 ## Doğrulama
 
