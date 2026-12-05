@@ -1,0 +1,57 @@
+name: CI — Fichr AI (kok)
+
+# NE ICIN VAR:
+#   Bu depo iki calisma bicimi tasir: kok dizin (yerel gelistirme, sqlite/bun) ve
+#   deploy/ (Vercel production, postgresql/npm). deploy-ci.yml YALNIZ deploy/**'i
+#   denetler. 2026-12-05'te koke uc commit atildi (330dc84, 868b66c, 1e69106) ve
+#   hicbiri hicbir kapidan gecmedi. Bu workflow o boslugu kapatir.
+#
+# NEDEN paths ile disliyoruz:
+#   deploy/** degisince deploy-ci.yml calisir. Ikisini birden kosturmak
+#   gereksiz; ayrica buradaki bun/npm kurulumu deploy'un node_modules'unu bozar.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**'
+      - '!deploy/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - '**'
+      - '!deploy/**'
+
+jobs:
+  kok:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+
+      # --frozen-lockfile: bun.lock bayatsa build kirilir, sessizce guncellenmez.
+      - name: Bagimliliklar
+        run: bun install --frozen-lockfile
+
+      # sqlite semasi oldugu icin gercek veritabani gerekmez. Build sirasinda
+      # PrismaClient olusturulsa bile dosya yolu verilir; baglanti tembellestirilir.
+      - name: Prisma istemcisi
+        run: bun x prisma generate
+        env:
+          DATABASE_URL: 'file:./db/ci.db'
+
+      - name: Tip kontrolu
+        run: bun x tsc --noEmit
+
+      # Kok eslint deploy/**'i haric tutar (eslint.config.mjs ignores).
+      # Tutmazsa deploy'un derlenmis dosyalarini tarar: 7476 sahte sorun.
+      - name: Lint
+        run: bun run lint
+
+      - name: Build
+        run: bun run build
+        env:
+          DATABASE_URL: 'file:./db/ci.db'
