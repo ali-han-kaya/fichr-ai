@@ -44,7 +44,11 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-useless-escape": "off",
   },
 }, {
-  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills"]
+  // "deploy/**": deploy/ Vercel surumudur, kendi eslint yapilandirmasi ve kendi
+  // node_modules'u vardir (.github/workflows/deploy-ci.yml onu ayrica denetler).
+  // Dislanmazsa kok lint deploy'un derlenmis/minify dosyalarini tarar; 7476 sahte
+  // sorun uretir ve gercek hatalar gorunmez olur. (tsconfig.json da "deploy"u haric tutar.)
+  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", "deploy/**"]
 }];
 
 export default eslintConfig;
