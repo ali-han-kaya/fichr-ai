@@ -10,17 +10,17 @@ Fikirlerini yakala, yapay zekâ ile analiz et, canlı web araştırmasıyla doğ
 
 > Gerekenler: ücretsiz bir GitHub hesabı ve ücretsiz bir Vercel (Hobby) hesabı. Kod için hiçbir kurulum gerekmez; veritabanı Vercel üzerinden ücretsiz eklenir.
 
-1. **Kodu GitHub'a yükle:** Bu klasörün tamamını yeni bir GitHub deposuna (repo) gönderin (GitHub web arayüzünden "uploading an existing folder" da işe yarar).
+1. **Depoyu hazırlayın:** Bu klasör `fichr-ai` deposunun `deploy/` dizinidir; ayrı bir GitHub deposu oluşturmayın. Vercel'e `ali-han-kaya/fichr-ai` deposunu bağlayın.
 
-2. **Vercel'de proje oluştur:** [vercel.com](https://vercel.com) → *Add New...* → *Project* → GitHub'ı bağla → depoyu seç → *Import*.
+2. **Vercel'de proje oluştur:** [vercel.com](https://vercel.com) → *Add New...* → *Project* → GitHub'ı bağla → `fichr-ai` deposunu seç → *Import*. **Root Directory → Edit → `deploy`** seçin; bu adım atlanırsa kök dizindeki SQLite/bun sürümü derlenir.
 
-3. **Veritabanı ekle (zorunlu tek adım):** Proje sayfasında **Storage** sekmesi → *Create Database* → **Neon (Postgres)** → *Connect to project*. `DATABASE_URL` değişkeni otomatik eklenir.
+3. **Veritabanı ekle (zorunlu):** Proje sayfasında **Storage** sekmesi → *Create Database* → **Neon (Postgres)** → *Connect to project*. `DATABASE_URL` (pooled) otomatik eklenir. Neon Console → **Connect** → **Direct** adresini kopyalayıp *Settings → Environment Variables* bölümüne `DATABASE_URL_UNPOOLED` olarak ekleyin (Production **ve** Preview). Bu adres `prisma migrate deploy` için gerekir.
 
-4. **Deploy:** *Deploy* butonuna basın. İlk derleme sırasında veritabanı tabloları otomatik oluşur (`prisma db push` build adımına dahildir). ~2-3 dakika sonra siteniz `https://<proje-adı>.vercel.app` adresinde yayında.
+4. **Deploy:** *Deploy* butonuna basın. Build sırası: `prisma generate` → `prisma migrate deploy` → `next build`. `DATABASE_URL_UNPOOLED` tanımlıysa tablolar Neon'a uygulanır; ~2-3 dakika sonra siteniz `https://<proje-adı>.vercel.app` adresinde yayında.
 
-5. **(Opsiyonel) AI özelliklerini aç:** Vercel'de *Settings → Environment Variables* bölümüne `AI_API_KEY` (ve isterseniz `TAVILY_API_KEY`) ekleyin → **Redeploy** yapın. Ayrıntılar aşağıdaki tabloda.
+5. **AI/araştırma anahtarları (opsiyonel):** *Settings → Environment Variables* bölümüne `AI_API_KEY` ve `TAVILY_API_KEY` ekleyin (Production **ve** Preview) → **Redeploy** yapın. Anahtarsız fikir ekleme, listeleme, düzenleme ve dışa aktarma çalışır; AI ve canlı araştırma butonları neyin eksik olduğunu açıklar. Ayrıntılar aşağıdaki tabloda.
 
-> **CLI alternatifi:** `npm i -g vercel` → proje klasöründe `vercel` (ilk seferde giriş ister) → üretim için `vercel --prod`. Ortam değişkenlerini `vercel env add <AD>` ile veya panelden ekleyin.
+> **CLI alternatifi:** `npm i -g vercel` → `cd deploy` → `vercel` (ilk seferde giriş ister) → üretim için `vercel --prod`. Git entegrasyonunda **Root Directory = `deploy`** ayarını yine de yapın; ortam değişkenlerini `vercel env add <AD>` ile veya panelden ekleyin.
 
 ---
 
@@ -29,6 +29,7 @@ Fikirlerini yakala, yapay zekâ ile analiz et, canlı web araştırmasıyla doğ
 | Değişken | Zorunlu | Açıklama |
 |---|---|---|
 | `DATABASE_URL` | **Evet** | PostgreSQL bağlantısı. Vercel → Storage → Neon ile ücretsiz gelir. Neon'un **"pooled"** bağlantı adresini kullanın. |
+| `DATABASE_URL_UNPOOLED` | **Evet** | Neon **direct** bağlantısı; `prisma migrate deploy` için. Production **ve** Preview ortamlarına ekleyin. |
 | `AI_API_KEY` | Hayır | OpenAI uyumlu API anahtarı (OpenAI, OpenRouter, Groq, Together...). **AI Analiz** ve **Aksiyon Planı** aktif olur. `OPENAI_API_KEY` adı da kabul edilir. |
 | `AI_BASE_URL` | Hayır | Sağlayıcı adresi; varsayılan `https://api.openai.com/v1`. OpenRouter vb. için değiştirin. |
 | `AI_MODEL` | Hayır | Model adı; varsayılan `gpt-4o-mini`. |
@@ -74,7 +75,7 @@ npm run dev             # http://localhost:3000
 | Belirti | Çözüm |
 |---|---|
 | `P1001: Can't reach database server` | `DATABASE_URL` içinde `sslmode=require` olsun; Neon "**pooled**" adresini kullanın. |
-| `P2021: Table does not exist` | Deploy logunda `prisma db push` adımını kontrol edin; `DATABASE_URL` doğru mu? |
+| `P2021: Table does not exist` | Deploy logunda `prisma migrate deploy` adımını kontrol edin; `DATABASE_URL_UNPOOLED` Production/Preview'da tanımlı mı? |
 | AI butonları "devre dışı" diyor | İlgili ortam değişkenini ekledikten sonra Vercel'de **Redeploy** yapın; env değişikliği yeniden deploy gerektirir. |
 | Build'de `prisma generate` hatası | Loglardaki ilk hataya bakın; Node sürümü 20.9+ olmalı (Vercel varsayılanı uygundur). |
 
