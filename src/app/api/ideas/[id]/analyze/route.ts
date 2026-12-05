@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { rejectForeignOrigin } from '@/lib/csrf'
 import { chatWithRetry, extractJson } from '@/lib/llm'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { ideaInclude, serializeIdea } from '@/lib/serialize'
@@ -111,6 +112,9 @@ function isUniqueViolation(error: unknown): boolean {
 
 // POST /api/ideas/[id]/analyze — LLM scoring, saves Analysis, advances stage only forward
 export async function POST(request: Request, { params }: RouteContext) {
+  const originError = rejectForeignOrigin(request)
+  if (originError) return originError
+
   const rl = checkRateLimit(request, { key: 'analyze', limit: 8, windowMs: 60_000 })
   if (!rl.ok) return rateLimitResponse(rl.retryAfterSeconds)
 

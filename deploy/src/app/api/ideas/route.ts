@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { db } from '@/lib/db'
+import { rejectForeignOrigin } from '@/lib/csrf'
 import { ideaInclude, serializeIdea } from '@/lib/serialize'
 
 export const dynamic = 'force-dynamic'
@@ -36,6 +37,9 @@ export async function GET() {
 
 // POST /api/ideas — create a new idea (stage starts at SPARK)
 export async function POST(request: Request) {
+  const originError = rejectForeignOrigin(request)
+  if (originError) return originError
+
   try {
     let body: unknown
     try {

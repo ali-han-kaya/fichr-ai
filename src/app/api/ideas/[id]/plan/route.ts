@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { rejectForeignOrigin } from '@/lib/csrf'
 import { chatWithRetry } from '@/lib/llm'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { ideaInclude, serializeIdea } from '@/lib/serialize'
@@ -15,6 +16,9 @@ const SYSTEM_PROMPT =
 
 // POST /api/ideas/[id]/plan — requires an Analysis, LLM markdown plan, advances stage only forward
 export async function POST(request: Request, { params }: RouteContext) {
+  const originError = rejectForeignOrigin(request)
+  if (originError) return originError
+
   const rl = checkRateLimit(request, { key: 'plan', limit: 8, windowMs: 60_000 })
   if (!rl.ok) return rateLimitResponse(rl.retryAfterSeconds)
 

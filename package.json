@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "test:rate-limit": "bun tests/rate-limit.test.ts",
     "test:analyze-stage": "bun tests/analyze-stage.test.ts",
+    "test:csrf": "bun tests/csrf.test.ts",
     "db:push": "prisma db push --accept-data-loss",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

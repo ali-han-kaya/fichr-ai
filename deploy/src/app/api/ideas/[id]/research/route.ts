@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { db } from '@/lib/db'
+import { rejectForeignOrigin } from '@/lib/csrf'
 import { chatWithRetry, search, isLLMConfigured, isSearchConfigured } from '@/lib/llm'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { ideaInclude, serializeIdea } from '@/lib/serialize'
@@ -28,6 +29,9 @@ function clean(value: unknown): string {
 
 // POST /api/ideas/[id]/research — web_search + LLM Turkish summary, saves ResearchRun + Sources
 export async function POST(request: Request, { params }: RouteContext) {
+  const originError = rejectForeignOrigin(request)
+  if (originError) return originError
+
   // Arama/AI sağlayıcıları yapılandırılmamışsa kibar ve net mesajla erken çık
   if (!isSearchConfigured()) {
     return NextResponse.json(

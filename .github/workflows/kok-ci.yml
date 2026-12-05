@@ -57,6 +57,9 @@ jobs:
       - name: Analyze stage regresyonu
         run: bun run test:analyze-stage
 
+      - name: CSRF origin regresyonu
+        run: bun run test:csrf
+
       - name: Build
         run: bun run build
         env:

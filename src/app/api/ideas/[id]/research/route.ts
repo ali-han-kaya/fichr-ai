@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { db } from '@/lib/db'
+import { rejectForeignOrigin } from '@/lib/csrf'
 import { chatWithRetry, search } from '@/lib/llm'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { ideaInclude, serializeIdea } from '@/lib/serialize'
@@ -28,6 +29,9 @@ function clean(value: unknown): string {
 
 // POST /api/ideas/[id]/research — web_search + LLM Turkish summary, saves ResearchRun + Sources
 export async function POST(request: Request, { params }: RouteContext) {
+  const originError = rejectForeignOrigin(request)
+  if (originError) return originError
+
   const rl = checkRateLimit(request, { key: 'research', limit: 8, windowMs: 60_000 })
   if (!rl.ok) return rateLimitResponse(rl.retryAfterSeconds)
 

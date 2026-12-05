@@ -127,14 +127,20 @@ hata mesajı döner.
 
 ## Güvenlik
 
-> Bu uygulama **kimlik doğrulaması olmayan** bir demo'dur.
+> Bu uygulama **tek kullanıcı/yerel kullanım** için tasarlanmış, kimlik
+> doğrulaması olmayan bir demo'dur.
 
-- **Hesap, oturum ve rol yoktur.** API'de `Authorization` kontrolü yapılmaz.
+- **Tek kullanıcı/yerel kullanım sınırı vardır.** Hesap, oturum ve rol yoktur;
+  API'de `Authorization` kontrolü yapılmaz.
 - **Fikirler herkese açıktır.** Aynı sunucuyu kullanan herkes tüm fikirleri
   listeler; herkes fikir oluşturabilir, düzenleyebilir ve silebilir
-  (`DELETE /api/ideas/[id]`).
-- **Origin/CSRF kontrolü yoktur.** API uçları tarayıcı dışından doğrudan
-  çağrılabilir; yabancı bir sayfadan gelen istekler ayrıca doğrulanmaz.
+  (`DELETE /api/ideas/[id]`). Uygulamayı çok kullanıcılı bir hizmet olarak
+  yayına almayın.
+- **Sınırlı CSRF koruması vardır.** `POST`, `PATCH` ve `DELETE` isteklerinde
+  `Origin` başlığı varsa yalnızca istek URL'siyle (yerel standalone'da loopback
+  Host ile) aynı origin kabul edilir; yabancı origin `403` döner. `Origin` göndermeyen curl/sunucu istekleri kabul
+  edilir; bu koruma kimlik doğrulaması yerine geçmez. API uçları yine tarayıcı
+  dışından doğrudan çağrılabilir.
 - **Kişisel veya gizli veri girmeyin.** Uygulamayı herkese açık bir demo olarak
   kullanın.
 - **AI anahtarınızı paylaşmayın.** Anahtar tanımlıysa analiz/araştırma/plan

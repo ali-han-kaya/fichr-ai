@@ -12,6 +12,7 @@
     "postinstall": "prisma generate",
     "lint": "eslint .",
     "test:rate-limit": "bun tests/rate-limit.test.ts",
+    "test:csrf": "bun tests/csrf.test.ts",
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
 import { z } from 'zod'
 import { db } from '@/lib/db'
+import { rejectForeignOrigin } from '@/lib/csrf'
 import { ideaInclude, serializeIdea } from '@/lib/serialize'
 
 export const dynamic = 'force-dynamic'
@@ -49,7 +50,10 @@ export async function GET(_request: Request, { params }: RouteContext) {
 }
 
 // DELETE /api/ideas/[id] — delete idea and (via cascade) all relations
-export async function DELETE(_request: Request, { params }: RouteContext) {
+export async function DELETE(request: Request, { params }: RouteContext) {
+  const originError = rejectForeignOrigin(request)
+  if (originError) return originError
+
   try {
     const { id } = await params
     const existing = await db.idea.findUnique({
@@ -69,6 +73,9 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 
 // PATCH /api/ideas/[id] — partial update (title/description/category/tags), returns full idea
 export async function PATCH(request: Request, { params }: RouteContext) {
+  const originError = rejectForeignOrigin(request)
+  if (originError) return originError
+
   try {
     const { id } = await params
 
