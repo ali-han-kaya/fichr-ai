@@ -2,9 +2,6 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  typescript: {
-    ignoreBuildErrors: false,
-  },
   productionBrowserSourceMaps: false,
   // Prisma sorgu motoru serverless paketine dahil edilmemeli,
   // Node runtime'ından doğrudan yüklenmeli.
