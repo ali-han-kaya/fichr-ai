@@ -205,7 +205,7 @@ aynı dosyayı okur):
 |---|---|
 | `dev` | `next dev -p 3000`, çıktı `dev.log`'a |
 | `build` | `next build` + standalone için statik/public kopyası |
-| `start` | `bun .next/standalone/server.js` |
+| `start` | `node scripts/start.mjs` (standalone; göreli SQLite yolunu mutlaklaştırır, sinyalleri iletir) |
 | `lint` | `eslint .` |
 | `db:push` / `db:generate` / `db:migrate` / `db:reset` | Prisma komutları |
 
@@ -262,26 +262,41 @@ npm: `npx tsc --noEmit` · `npm run build`.
 
 `next build` tip kontrolünü de çalıştırır; `typescript.ignoreBuildErrors` tanımlı değil.
 
+## Üretim (standalone)
+
+```bash
+bun x prisma generate
+bun x prisma db push
+bun run build
+bun run start          # http://localhost:3000
+```
+
+npm için aynı sıra: `npx prisma generate`, `npx prisma db push`, `npm run build`,
+`npm start`. `start` Node ile çalışır; Bun gerekmez ve göreli SQLite yolunu
+başlatıcıda proje köküne göre çözer.
+
 ## Sorun giderme
 
 | Belirti | Neden | Çözüm |
 |---|---|---|
-| `bun: command not found` | bun kurulu değil | npm ile devam edin: `npm install`, `npx prisma generate`, `npx prisma db push`, `npm run dev`; `start` için aşağıdaki nota bakın. |
+| `bun: command not found` | bun kurulu değil | npm ile devam edin: `npm install`, `npx prisma generate`, `npx prisma db push`, `npm run dev`, `npm start`. |
 | `@prisma/client did not initialize yet` veya `TS2305: ... 'PrismaClient'` | `prisma generate` çalışmamış | `bun x prisma generate` (npm: `npx prisma generate`) |
 | `P2021` / `no such table` | Şema veritabanına uygulanmamış | `bun x prisma db push` (npm: `npx prisma db push`) |
 | `P1012: Environment variable not found: DATABASE_URL` | `.env` yok | `cp .env.example .env` |
-| `Unable to open the database file` (`bun run start` sonrası API 500) | Standalone sunucu `.next/standalone`'a geçer; göreli `DATABASE_URL` çözülmez | `bun run dev`; üretim için aşağıdaki nota bakın. |
+| `Unable to open the database file` (`bun run start` sonrası API 500) | Standalone build eski veya `DATABASE_URL` geçersiz | `bun run build` sonrası `bun run start`; göreli SQLite yolu başlatıcıda proje köküne göre çözülür. |
 | AI uçları `502` | `.z-ai-config` yok veya geçersiz | [AI kimliği](#ai-kimliği) bölümündeki dosyayı oluşturun; `baseUrl` `/v1` ile bitmeli |
 | `429` | Limiter: kova başına dakikada 8 istek | `Retry-After` saniyesi kadar bekleyin; kova güvenilir proxy hop’udur (`TRUSTED_PROXY_HOPS`, varsayılan 0) |
 | Port 3000 kullanımda | Başka bir süreç dinliyor | `npx next dev -p 3001` veya 3000'i boşaltın |
 
-**Standalone / npm notu**
+**Standalone / üretim notu**
 
-`start` bun çağırır; npm-only'de `npm run start` bun bulamaz. Standalone göreli
-`DATABASE_URL`'i çözmez; `.env.example`'daki yolu mutlak bir yola çevirip
-`DATABASE_URL` olarak verin. Satır içi değer rebuild gerektirmez;
-`.next/standalone/.env` build'te kopyalanır, kök `.env` değişince yeniden
-build gerekir.
+`start` Node ile `scripts/start.mjs` çalıştırır; npm-only kurulumda da Bun
+gerekmez. Başlatıcı, `.next/standalone/.env` (yoksa kök `.env`) içindeki göreli
+`file:...` SQLite yolunu proje kökündeki `prisma/` dizinine göre mutlak yola
+çevirir ve standalone sunucusunu öyle başlatır. Böylece `.env.example`'daki
+`file:../db/custom.db` üretimde de kök `db/custom.db` dosyasını gösterir.
+`.next/standalone/.env` build sırasında kopyalandığı için `.env` değişince
+yeniden build alın.
 
 ## Lisans
 
