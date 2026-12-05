@@ -56,25 +56,38 @@ GET           /api/stats
 
 ## Gereksinimler
 
-**Kanonik ilk çalıştırma** — Node.js 20.9+; bun 1.x veya npm 10+; `prisma generate` zorunlu:
+Node.js 20.9+ ve **bun 1.x veya npm 10+**. İlk çalıştırma için aşağıdaki
+bloklardan yalnızca birini kullanın; `prisma generate` zorunludur.
+
+### Bun
 
 ```bash
 bun install --frozen-lockfile
-cp .env.example .env   # DATABASE_URL: .env.example
+cp .env.example .env   # DATABASE_URL: file:../db/custom.db
 bun x prisma generate
 bun x prisma db push
 bun run dev            # http://localhost:3000
 ```
 
-npm: `npm install` (`bun.lock` kullanılmaz) · `npx prisma generate` · `npx prisma db push` · `npm run dev`.
+### npm
 
-SQLite verisi `db/custom.db`; AI için `.z-ai-config` isteğe bağlıdır
+```bash
+npm install
+cp .env.example .env   # DATABASE_URL: file:../db/custom.db
+npx prisma generate
+npx prisma db push
+npm run dev            # http://localhost:3000
+```
+
+Taze klonda `db/` dizini `db/.gitkeep` ile hazır gelir; `cp` sonrası
+`DATABASE_URL` proje kökündeki `db/custom.db` dosyasını gösterir. `.env` ve
+`*.db` izlenmez, `.env.example` izlenir. AI için `.z-ai-config` isteğe bağlıdır
 ([AI kimliği](#ai-kimliği)).
 
 ## Kurulum
 
-[Gereksinimler](#gereksinimler)'deki kanonik bloktaki komutları izleyin. `.env`
-izlenmiyor; tek beklenen değişken `DATABASE_URL`, örneği `.env.example` içinde.
+Yukarıdaki **Bun** veya **npm** bloklarından birini izleyin. `.env` izlenmiyor;
+tek beklenen değişken `DATABASE_URL`, örneği `.env.example` içinde.
 
 ## Kullanım
 
