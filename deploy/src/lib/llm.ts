@@ -70,13 +70,28 @@ export const WEB_SEARCH_TIMEOUT_MS = 30_000
 export class LLMRequestError extends Error {
   readonly retryable: boolean
   readonly status?: number
+  readonly retryAfterMs?: number
 
-  constructor(message: string, options: { retryable?: boolean; status?: number } = {}) {
+  constructor(
+    message: string,
+    options: { retryable?: boolean; status?: number; retryAfterMs?: number } = {},
+  ) {
     super(message)
     this.name = 'LLMRequestError'
     this.retryable = options.retryable ?? false
     this.status = options.status
+    this.retryAfterMs = options.retryAfterMs
   }
+}
+
+function parseRetryAfter(response: Response): number | undefined {
+  const value = response.headers.get('retry-after')
+  if (!value) return undefined
+  const seconds = Number(value)
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.round(seconds * 1000)
+  const date = Date.parse(value)
+  if (!Number.isNaN(date)) return Math.max(0, date - Date.now())
+  return undefined
 }
 
 function isRetryableStatus(status: number): boolean {
@@ -163,7 +178,11 @@ export async function chat(
     const detail = await response.text().catch(() => '')
     throw new LLMRequestError(
       `AI sağlayıcısı ${response.status} döndürdü${detail ? `: ${detail.slice(0, 200)}` : ''}`,
-      { status: response.status, retryable: isRetryableStatus(response.status) },
+      {
+        status: response.status,
+        retryable: isRetryableStatus(response.status),
+        retryAfterMs: parseRetryAfter(response),
+      },
     )
   }
 
@@ -195,6 +214,7 @@ export async function chatWithRetry<T = string>(
   const validate =
     options.validate ??
     ((content: string) => (content.trim() ? (content as unknown as T) : null))
+  const deadline = Date.now() + AI_TOTAL_BUDGET_MS
   const budgetSignal = AbortSignal.timeout(AI_TOTAL_BUDGET_MS)
   let lastError: unknown = new LLMRequestError('LLM çağrısı başarısız', { retryable: true })
 
@@ -214,7 +234,16 @@ export async function chatWithRetry<T = string>(
 
     if (attempt >= AI_MAX_ATTEMPTS || budgetSignal.aborted) break
     if (!isRetryableError(lastError)) break
-    await new Promise((resolve) => setTimeout(resolve, AI_RETRY_DELAY_MS))
+
+    const remainingMs = deadline - Date.now()
+    if (remainingMs <= 0) break
+    const requestedDelay =
+      lastError instanceof LLMRequestError && lastError.retryAfterMs !== undefined
+        ? lastError.retryAfterMs
+        : AI_RETRY_DELAY_MS
+    const delayMs = Math.min(requestedDelay, remainingMs)
+    if (delayMs >= remainingMs) break
+    await new Promise((resolve) => setTimeout(resolve, delayMs))
   }
 
   if (budgetSignal.aborted) {

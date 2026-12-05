@@ -145,7 +145,8 @@ listeleme, dışa aktarma, istatistik) çalışmaya devam eder.
 AI çağrılarında deneme başına **40 sn** `AbortSignal.timeout`, toplam **90 sn**
 bütçe ve en fazla **2 deneme** vardır. Böylece 3 x 90 sn’lik eski yaklaşım
 Vercel’in **120 sn** fonksiyon sınırını aşmaz; araştırmada 30 sn’lik web araması
-da hesaba katıldığında en kötü durum yaklaşık 111 sn’dir.
+da hesaba katıldığında en kötü durum yaklaşık 111 sn’dir. `429` yanıtlarındaki
+`Retry-After` süresi, kalan bütçeyi aşmayacak şekilde beklenir.
 
 Üç rota da **kova başına** dakikada **8** istekle sınırlıdır
 (`src/lib/rate-limit.ts`; `key`: `analyze` / `research` / `plan`). Kova anahtarı
