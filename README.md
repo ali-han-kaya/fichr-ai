@@ -57,10 +57,11 @@ GET           /api/stats
 ## Gereksinimler
 
 - **Node.js >= 20.9** — Next.js 16 için alt sınır.
-- **bun 1.x veya npm 10+** — depoda `bun.lock` var; bun ile
-  `bun install --frozen-lockfile`, npm ile `npm install` kullanılır. npm,
-  `bun.lock`'u kullanmaz; sürümler `package.json` aralıklarından çözülür.
-  `start` betiği bun çağırır; npm-only için [Sorun giderme](#sorun-giderme).
+- **bun 1.x veya npm 10+** — bun: `bun install --frozen-lockfile`;
+  npm: `npm install` (`bun.lock` kullanılmaz). `start` betiği bun çağırır;
+  npm-only için [Sorun giderme](#sorun-giderme).
+- **Prisma Client** — `bun x prisma generate` (npm: `npx prisma generate`)
+  tsc ve build öncesi zorunlu.
 - **SQLite** — ek veritabanı servisi gerekmez; veri `db/custom.db` dosyasında
   tutulur.
 - **İsteğe bağlı:** analiz, araştırma ve plan için `.z-ai-config` (bkz.
@@ -68,9 +69,11 @@ GET           /api/stats
 
 ## Kurulum
 
+Node.js 20.9+ ve bun 1.x (veya npm 10+) ile:
+
 ```bash
-bun install
-cp .env.example .env   # DATABASE_URL="file:../db/custom.db"
+bun install --frozen-lockfile
+cp .env.example .env   # DATABASE_URL: .env.example
 bun x prisma generate
 bun x prisma db push
 bun run dev            # http://localhost:3000
@@ -79,8 +82,8 @@ bun run dev            # http://localhost:3000
 npm ile aynı adımlar: `npm install` · `npx prisma generate` ·
 `npx prisma db push` · `npm run dev`.
 
-`.env` **depoda izlenmiyor** (`.gitignore` korumalı). Veritabanı için yalnız
-`DATABASE_URL` beklenir.
+`.env` **depoda izlenmiyor** (`.gitignore` korumalı); tek beklenen değişken
+`DATABASE_URL`, örneği `.env.example` içinde.
 
 Yakalama, listeleme, dışa aktarma ve istatistik bu adımlarla çalışır. **Analiz,
 araştırma ve plan akışları ek olarak bir AI kimliği ister** — bkz.
@@ -233,6 +236,8 @@ tek başına derleyebilsin diye. Kök dizindeki değişiklikler `deploy/`'a
 
 ## Doğrulama
 
+Node.js 20.9+ ve bun/npm ortamında:
+
 ```bash
 bun x prisma generate   # ön koşul: Prisma istemcisi (tsc + next build)
 npx tsc --noEmit        # 0 hata
@@ -265,7 +270,7 @@ Alan geri eklenirse build yalnız derler ve tip hataları görünmez.
 göreli `DATABASE_URL`'in 500 vermesini çözer:
 
 ```bash
-NODE_ENV=production DATABASE_URL="file:/tam/yol/db/custom.db" node .next/standalone/server.js
+NODE_ENV=production DATABASE_URL="file:$PWD/db/custom.db" node .next/standalone/server.js
 ```
 
 `DATABASE_URL`'i satır içinde verdiğinizde rebuild gerekmez.
