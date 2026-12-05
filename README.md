@@ -56,20 +56,7 @@ GET           /api/stats
 
 ## Gereksinimler
 
-- **Node.js >= 20.9** — Next.js 16 için alt sınır.
-- **bun 1.x veya npm 10+** — bun: `bun install --frozen-lockfile`;
-  npm: `npm install` (`bun.lock` kullanılmaz). `start` betiği bun çağırır;
-  npm-only için [Sorun giderme](#sorun-giderme).
-- **Prisma Client** — `bun x prisma generate` (npm: `npx prisma generate`)
-  tsc ve build öncesi zorunlu.
-- **SQLite** — ek veritabanı servisi gerekmez; veri `db/custom.db` dosyasında
-  tutulur.
-- **İsteğe bağlı:** analiz, araştırma ve plan için `.z-ai-config` (bkz.
-  [AI kimliği](#ai-kimliği-z-ai-web-dev-sdk)).
-
-## Kurulum
-
-Node.js 20.9+ ve bun 1.x (veya npm 10+) ile:
+**Kanonik ilk çalıştırma** — Node.js 20.9+; bun 1.x veya npm 10+; `prisma generate` zorunlu:
 
 ```bash
 bun install --frozen-lockfile
@@ -79,15 +66,15 @@ bun x prisma db push
 bun run dev            # http://localhost:3000
 ```
 
-npm ile aynı adımlar: `npm install` · `npx prisma generate` ·
-`npx prisma db push` · `npm run dev`.
+npm: `npm install` (`bun.lock` kullanılmaz) · `npx prisma generate` · `npx prisma db push` · `npm run dev`.
 
-`.env` **depoda izlenmiyor** (`.gitignore` korumalı); tek beklenen değişken
-`DATABASE_URL`, örneği `.env.example` içinde.
+SQLite verisi `db/custom.db`; AI için `.z-ai-config` isteğe bağlıdır
+([AI kimliği](#ai-kimliği-z-ai-web-dev-sdk)).
 
-Yakalama, listeleme, dışa aktarma ve istatistik bu adımlarla çalışır. **Analiz,
-araştırma ve plan akışları ek olarak bir AI kimliği ister** — bkz.
-[AI kimliği](#ai-kimliği-z-ai-web-dev-sdk).
+## Kurulum
+
+[Gereksinimler](#gereksinimler)'deki kanonik bloktaki komutları izleyin. `.env`
+izlenmiyor; tek beklenen değişken `DATABASE_URL`, örneği `.env.example` içinde.
 
 ## Kullanım
 
@@ -236,19 +223,16 @@ tek başına derleyebilsin diye. Kök dizindeki değişiklikler `deploy/`'a
 
 ## Doğrulama
 
-Node.js 20.9+ ve bun/npm ortamında:
+[Gereksinimler](#gereksinimler)'deki `prisma generate` sonrası, aynı Node.js 20.9+ ve bun/npm ortamında:
 
 ```bash
-bun x prisma generate   # ön koşul: Prisma istemcisi (tsc + next build)
-npx tsc --noEmit        # 0 hata
-bun run build           # next build + standalone kopyası
+bun x tsc --noEmit
+bun run build
 ```
 
-npm eşdeğeri: `npx prisma generate` · `npx tsc --noEmit` · `npm run build`.
+npm: `npx tsc --noEmit` · `npm run build`.
 
-`next.config.ts` içinde `typescript.ignoreBuildErrors` **tanımlı değil**;
-`next build` tip kontrolünü de çalıştırır (log: `Running TypeScript ...`).
-Alan geri eklenirse build yalnız derler ve tip hataları görünmez.
+`next build` tip kontrolünü de çalıştırır; `typescript.ignoreBuildErrors` tanımlı değil.
 
 ## Sorun giderme
 
@@ -265,17 +249,11 @@ Alan geri eklenirse build yalnız derler ve tip hataları görünmez.
 
 **Standalone / npm notu**
 
-`start` betiği `bun .next/standalone/server.js` çağırır; npm-only ortamda
-`npm run start` `bun: command not found` verir. Aşağıdaki komut hem bunu hem de
-göreli `DATABASE_URL`'in 500 vermesini çözer:
-
-```bash
-NODE_ENV=production DATABASE_URL="file:$PWD/db/custom.db" node .next/standalone/server.js
-```
-
-`DATABASE_URL`'i satır içinde verdiğinizde rebuild gerekmez.
-`.next/standalone/.env` build sırasında kopyalanır; kök `.env`'i değiştirdikten
-sonra yeniden `bun run build` (veya `npm run build`) gerekir.
+`start` bun çağırır; npm-only'de `npm run start` bun bulamaz. Standalone göreli
+`DATABASE_URL`'i çözmez; `.env.example`'daki yolu mutlak bir yola çevirip
+`DATABASE_URL` olarak verin. Satır içi değer rebuild gerektirmez;
+`.next/standalone/.env` build'te kopyalanır, kök `.env` değişince yeniden
+build gerekir.
 
 ## Lisans
 
