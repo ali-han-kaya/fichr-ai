@@ -34,6 +34,7 @@ Fikirlerini yakala, yapay zekâ ile analiz et, canlı web araştırmasıyla doğ
 | `AI_BASE_URL` | Hayır | Sağlayıcı adresi; varsayılan `https://api.openai.com/v1`. OpenRouter vb. için değiştirin. |
 | `AI_MODEL` | Hayır | Model adı; varsayılan `gpt-4o-mini`. |
 | `TAVILY_API_KEY` | Hayır | [tavily.com](https://tavily.com) ücretsiz anahtarı → **Canlı Araştırma** (8 kaynak + Türkçe özet) aktif olur. |
+| `TRUSTED_PROXY_HOPS` | Hayır | Rate limiter'ın `x-forwarded-for` zincirinde sağdan güvendiği proxy sayısı (varsayılan `0`, fail-closed). Vercel'de platform başlığı kullanılır; doğrudan/özel kurulumda proxy sayınıza göre ayarlayın, proxy yoksa `0` bırakın. |
 | `NEXT_PUBLIC_SITE_URL` | Hayır | Sosyal medya önizleme (OG) için site adresi; deploy URL'nizi yazın. |
 
 Örnek dosya: `.env.example`. Anahtarsız deploy **çalışır** — ne çalışıp ne çalışmayacağı aşağıda.
@@ -55,7 +56,7 @@ Fikirlerini yakala, yapay zekâ ile analiz et, canlı web araştırmasıyla doğ
 ## Veri ve Gizlilik (lütfen okuyun)
 
 - **Giriş/kayıt yoktur:** Siteye giren herkes **aynı fikir listesini** görür ve değiştirebilir. Bu bir demo/test uygulamasıdır — kişisel ya da gizli bilgi **girmeyin**.
-- **Hız sınırı:** Kötüye kullanımı önlemek için AI uçları (analiz/araştırma/plan) IP başına dakikada 8 isteğe sınırlıdır.
+- **Hız sınırı:** Kötüye kullanımı önlemek için AI uçları (analiz/araştırma/plan) güvenilir istemci IP'si başına dakikada 8 isteğe sınırlıdır; Vercel platform başlığı, diğer kurulumlarda `TRUSTED_PROXY_HOPS` kullanılır.
 - **Paket temizlenmiştir:** Bu pakette kişisel veri yoktur — gerçek `.env` dosyası, yerel veritabanı, geliştirme günlüğü ve git geçmişi bilinçli olarak çıkarıldı; veritabanı deploy'da boş oluşur.
 - **Anahtarlarınızı koruyun:** `.env` dosyasını asla repoya eklemeyin (`.gitignore` hazır gelir). API anahtarınız varsa faturalanabilir kullanım anlamına gelir — Vercel'in IP sınırı + sağlayıcı limitleri birlikte korur.
 

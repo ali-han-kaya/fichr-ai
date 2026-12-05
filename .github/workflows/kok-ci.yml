@@ -51,6 +51,9 @@ jobs:
       - name: Lint
         run: bun run lint
 
+      - name: Rate limit regresyonu
+        run: bun run test:rate-limit
+
       - name: Build
         run: bun run build
         env:

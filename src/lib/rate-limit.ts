@@ -6,15 +6,21 @@ import { NextResponse } from 'next/server'
  * Scope: protects the LLM-backed routes (analyze / research / plan) from abuse.
  * CRUD endpoints on /api/ideas intentionally stay unlimited.
  *
- * How it works:
- * - One bucket per `${key}:${clientIp}` (clientIp from x-forwarded-for, fallback 'local').
- * - Each bucket stores the timestamps of accepted requests.
- * - On every check, expired timestamps (older than windowMs) are pruned; if the
- *   remaining count already reached `limit`, the request is rejected with the
- *   seconds remaining until the oldest in-window timestamp leaves the window.
+ * Trusted client IP:
+ * - On Vercel, use the platform-sanitized `x-vercel-forwarded-for` (or
+ *   `x-real-ip`) header. Vercel overwrites client-supplied forwarding headers.
+ * - Elsewhere, read `x-forwarded-for` from the right. `TRUSTED_PROXY_HOPS`
+ *   controls how many proxies we trust (default 0: no forwarding header is
+ *   trusted). Set it to the exact proxy count when deploying behind one; a
+ *   client-supplied prefix is never used as the bucket key.
+ *
+ * Memory:
+ * - Buckets carry an `expiresAt` derived from their newest accepted timestamp.
+ * - Expired buckets are pruned opportunistically (normally at most every 30s);
+ *   capacity pressure trims LRU keys, and the map is capped at 10k keys so
+ *   unique spoofed IPs cannot grow it forever.
  *
  * Note: state lives in module memory (per server process) — resets on restart.
- * Deliberately simple; good enough for a single-instance deployment.
  */
 
 export interface RateLimitOptions {
@@ -28,10 +34,85 @@ export interface RateLimitOptions {
 
 export type RateLimitResult = { ok: true } | { ok: false; retryAfterSeconds: number }
 
-const buckets = new Map<string, number[]>()
+interface RateLimitBucket {
+  timestamps: number[]
+  expiresAt: number
+}
+
+const buckets = new Map<string, RateLimitBucket>()
+const BUCKET_SWEEP_INTERVAL_MS = 30_000
+const MAX_BUCKETS = 10_000
+let lastSweepAt = 0
+
+function trustedProxyHops(): number {
+  const raw = process.env.TRUSTED_PROXY_HOPS?.trim()
+  if (!raw) return 0
+  const parsed = Number(raw)
+  if (!Number.isInteger(parsed) || parsed < 0) return 0
+  return Math.min(parsed, 20)
+}
+
+function firstHeaderValue(value: string | null): string {
+  return value?.split(',')[0]?.trim() ?? ''
+}
 
 function clientIp(req: Request): string {
-  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local'
+  // Vercel overwrites forwarding headers at the edge, so this value cannot be
+  // supplied by the browser. Prefer the Vercel-specific alias when present.
+  if (process.env.VERCEL === '1') {
+    const platformIp =
+      firstHeaderValue(req.headers.get('x-vercel-forwarded-for')) ||
+      req.headers.get('x-real-ip')?.trim() ||
+      ''
+    if (platformIp) return platformIp
+  }
+
+  const chain = (req.headers.get('x-forwarded-for') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+  if (chain.length === 0) return 'local'
+
+  const hops = trustedProxyHops()
+  if (hops < 1) return 'local'
+
+  // A proxy appends the peer it saw; the trusted hop is counted from the right.
+  return chain[chain.length - hops] ?? 'local'
+}
+
+function trimBuckets(): void {
+  // Map insertion order is refreshed on every access; delete the
+  // least-recently-used keys first when the hard cap is exceeded.
+  for (const key of buckets.keys()) {
+    if (buckets.size <= MAX_BUCKETS) break
+    buckets.delete(key)
+  }
+}
+
+function sweepBuckets(now: number): void {
+  for (const [key, bucket] of buckets) {
+    if (bucket.expiresAt <= now) buckets.delete(key)
+  }
+  trimBuckets()
+  lastSweepAt = now
+}
+
+function maybeSweep(now: number): void {
+  // Full expiry scans are periodic. Capacity pressure only trims the oldest
+  // keys, so a burst of unique keys cannot cause an O(n) scan per request.
+  if (buckets.size > MAX_BUCKETS) {
+    trimBuckets()
+    lastSweepAt = now
+    return
+  }
+  if (now - lastSweepAt >= BUCKET_SWEEP_INTERVAL_MS) {
+    sweepBuckets(now)
+  }
+}
+
+/** Read-only bucket count used by the regression test. */
+export function rateLimitBucketCount(): number {
+  return buckets.size
 }
 
 /**
@@ -40,19 +121,27 @@ function clientIp(req: Request): string {
  */
 export function checkRateLimit(req: Request, opts: RateLimitOptions): RateLimitResult {
   const now = Date.now()
-  const bucketKey = `${opts.key}:${clientIp(req)}`
+  maybeSweep(now)
 
-  const timestamps = buckets.get(bucketKey) ?? []
+  const bucketKey = `${opts.key}:${clientIp(req)}`
+  const bucket = buckets.get(bucketKey)
+  const timestamps = bucket?.timestamps ?? []
   const inWindow = timestamps.filter((ts) => now - ts < opts.windowMs)
 
   if (inWindow.length >= opts.limit) {
     const oldestInWindow = inWindow[0]
     const retryAfterSeconds = Math.ceil((oldestInWindow + opts.windowMs - now) / 1000)
+    buckets.delete(bucketKey)
+    buckets.set(bucketKey, {
+      timestamps: inWindow,
+      expiresAt: inWindow[inWindow.length - 1] + opts.windowMs,
+    })
     return { ok: false, retryAfterSeconds }
   }
 
   inWindow.push(now)
-  buckets.set(bucketKey, inWindow)
+  buckets.delete(bucketKey)
+  buckets.set(bucketKey, { timestamps: inWindow, expiresAt: now + opts.windowMs })
   return { ok: true }
 }
 

@@ -163,10 +163,16 @@ kalır. `429` yanıtlarındaki `Retry-After` süresi, kalan bütçeyi aşmayacak
 beklenir.
 
 Üç rota da **kova başına** dakikada **8** istekle sınırlıdır
-(`src/lib/rate-limit.ts`; `key`: `analyze` / `research` / `plan`). Kova anahtarı
-istemcinin `x-forwarded-for` başlığındaki **ilk** adrestir; başlık yoksa tüm
-istemciler tek `local` kovasını paylaşır. Sayaçlar süreç belleğindedir:
-yeniden başlatma ya da ikinci bir örnek kovaları sıfırdan başlatır.
+(`src/lib/rate-limit.ts`; `key`: `analyze` / `research` / `plan`). Vercel’de
+platformun temizlediği `x-vercel-forwarded-for` (`yoksa x-real-ip`) kullanılır.
+Diğer ortamlarda `x-forwarded-for` zinciri **sağdan** `TRUSTED_PROXY_HOPS`
+kadar okunur; varsayılan **0** olduğu için proxy tanımlanmadan XFF’e güvenilmez
+ve tüm istemciler tek `local` kovasını paylaşır. İstemcinin eklediği sol taraf
+asla kova anahtarı olmaz. Boşta kalan kovalar istek geldikçe (normalde en
+fazla 30 saniyede bir) süpürülür; kapasite aşımında LRU tahliyesi yapılır ve
+Map en fazla 10.000 anahtarla sınırlanır.
+Sayaçlar süreç belleğindedir: yeniden başlatma ya da ikinci bir örnek kovaları
+sıfırdan başlatır.
 
 ### `.z-ai-config`
 
@@ -266,7 +272,7 @@ npm: `npx tsc --noEmit` · `npm run build`.
 | `P1012: Environment variable not found: DATABASE_URL` | `.env` yok | `cp .env.example .env` |
 | `Unable to open the database file` (`bun run start` sonrası API 500) | Standalone sunucu `.next/standalone`'a geçer; göreli `DATABASE_URL` çözülmez | `bun run dev`; üretim için aşağıdaki nota bakın. |
 | AI uçları `502` | `.z-ai-config` yok veya geçersiz | [AI kimliği](#ai-kimliği) bölümündeki dosyayı oluşturun; `baseUrl` `/v1` ile bitmeli |
-| `429` | Limiter: kova başına dakikada 8 istek | `Retry-After` saniyesi kadar bekleyin; kova `x-forwarded-for`'un ilk adresidir |
+| `429` | Limiter: kova başına dakikada 8 istek | `Retry-After` saniyesi kadar bekleyin; kova güvenilir proxy hop’udur (`TRUSTED_PROXY_HOPS`, varsayılan 0) |
 | Port 3000 kullanımda | Başka bir süreç dinliyor | `npx next dev -p 3001` veya 3000'i boşaltın |
 
 **Standalone / npm notu**
