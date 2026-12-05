@@ -239,6 +239,8 @@ npx tsc --noEmit        # 0 hata
 bun run build           # next build + standalone kopyası
 ```
 
+npm eşdeğeri: `npx prisma generate` · `npx tsc --noEmit` · `npm run build`.
+
 `next.config.ts` içinde `typescript.ignoreBuildErrors` **tanımlı değil**;
 `next build` tip kontrolünü de çalıştırır (log: `Running TypeScript ...`).
 Alan geri eklenirse build yalnız derler ve tip hataları görünmez.
