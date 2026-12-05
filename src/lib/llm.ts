@@ -32,11 +32,11 @@ export interface WebSearchResult {
 }
 
 // Vercel fonksiyon bütçesi 120 sn. Üç deneme x 90 sn bu bütçeyi aşar.
-// En kötü durum: 2 x 40 sn + 0.75 sn ara = 80.75 sn; araştırmada 30 sn
-// web aramasıyla birlikte ~111 sn, 120 sn'nin altında kalır.
+// En kötü durum: 2 x 38 sn + 0.75 sn ara = 76.75 sn; araştırmada 30 sn
+// web aramasıyla birlikte ~112 sn; DB ve yanıt için ~8 sn kalır.
 export const AI_MAX_ATTEMPTS = 2
-export const AI_ATTEMPT_TIMEOUT_MS = 40_000
-export const AI_TOTAL_BUDGET_MS = 90_000
+export const AI_ATTEMPT_TIMEOUT_MS = 38_000
+export const AI_TOTAL_BUDGET_MS = 82_000
 export const AI_RETRY_DELAY_MS = 750
 export const WEB_SEARCH_TIMEOUT_MS = 30_000
 
@@ -240,8 +240,8 @@ export interface ChatRetryOptions<T> {
 /**
  * Analyzer/research/plan için ortak retry politikası:
  * - en fazla 2 deneme
- * - deneme başına 40 sn AbortSignal.timeout
- * - toplam 90 sn bütçe
+ * - deneme başına 38 sn AbortSignal.timeout
+ * - toplam 82 sn bütçe
  * - 408/425/429/5xx, ağ hatası, timeout veya doğrulanamayan yanıtta tekrar dene
  */
 export async function chatWithRetry<T = string>(
