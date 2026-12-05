@@ -199,9 +199,11 @@ src/components/fichr   arayüz bileşenleri (17 dosya)
 src/hooks        veri kancaları
 src/lib          yardımcılar
 prisma           şema
-tests            kabuk testleri (3 betik)
+tests            platform runtime testleri (3 betik; uygulama testi değil)
 deploy/          Vercel'e çıkacak sürüm (aşağıya bakın)
 ```
+
+`tests/` yalnız `.zscripts` Python/SQLite runtime betiklerini sınar; uygulama veya API testi değildir.
 
 `.zscripts/`, `Caddyfile` ve `mini-services/` yalnız barındırma/platform içindir; yerel kurulumda gerekmez.
 
